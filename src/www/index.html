@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>實踐大學畢業條件自我檢核系統</title>
+    <style>
+        /* 基礎全域設定與字體 */
+        body { font-family: "微軟正黑體", sans-serif; margin: 0; padding: 20px; transition: background-color 0.3s, color 0.3s; }
+        .container { display: flex; gap: 20px; max-width: 1400px; margin: 0 auto; align-items: flex-start; }
+        .left-panel { flex: 7; display: flex; flex-direction: column; gap: 15px; }
+        .right-panel { flex: 3; display: flex; flex-direction: column; gap: 15px; min-width: 320px; position: sticky; top: 20px; }
+        
+        /* 區塊外框 (對應 PyQt5 QGroupBox) */
+        .qgroup { border: 1px solid; border-radius: 6px; padding: 20px 15px 15px; position: relative; margin-top: 10px; background-color: #F8F9FA; border-color: #D1D5DB; }
+        .qgroup-title { position: absolute; top: -12px; left: 15px; padding: 2px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; border: 1px solid; background-color: #EBF5FF; border-color: #93C5FD; color: #1E3A8A; display: flex; align-items: center; gap: 5px;}
+        
+        /* 表格樣式 */
+        table { width: 100%; border-collapse: collapse; text-align: center; font-size: 13px; background-color: #FFFFFF; }
+        th, td { border: 1px solid #D1D5DB; padding: 8px; }
+        th { font-weight: bold; background-color: #F3F4F6; color: #1E3A8A; }
+        
+        /* 通識領域 Checkbox 網格 */
+        .ge-grid { display: grid; grid-template-columns: 1fr 1fr; text-align: left; gap: 4px; padding-top: 5px; font-size: 12px; }
+        .ge-grid label { display: flex; align-items: center; gap: 4px; cursor: default; }
+        .ge-grid input[type="checkbox"] { margin: 0; }
+        
+        /* 表單與控制項 */
+        .form-row { display: flex; align-items: center; margin-bottom: 10px; justify-content: space-between; font-size: 14px;}
+        input[type="text"], input[type="password"], select { padding: 6px; border-radius: 4px; border: 1px solid #D1D5DB; width: 60%; }
+        button { padding: 12px; font-size: 16px; font-weight: bold; border-radius: 6px; cursor: pointer; border: none; width: 100%; transition: opacity 0.2s; background-color: #E5E7EB; border: 1px solid #D1D5DB; color: #000; }
+        button:hover { opacity: 0.8; }
+        
+        /* 執行日誌 (Console Log) */
+        .console-log { background-color: #1F2937; color: #10B981; font-family: 'Consolas', monospace; font-size: 12px; height: 350px; overflow-y: auto; padding: 10px; border-radius: 4px; border: none; width: 100%; box-sizing: border-box; resize: none; }
+        
+        /* 異常紀錄雙欄 */
+        .records-row { display: flex; gap: 10px; }
+        .record-box { flex: 1; border-radius: 6px; padding: 25px 10px 10px 10px; font-size: 12px; position: relative; margin-top: 15px;}
+        .record-content { height: 90px; overflow-y: auto; padding-right: 5px; }
+        
+        /* 特定框線顏色 (紅/橘) */
+        .fail-box { border: 1px solid #FCA5A5; background-color: #FFFFFF; }
+        .fail-box .qgroup-title { background-color: #FEE2E2; border-color: #FCA5A5; color: #991B1B; }
+        .miss-box { border: 1px solid #FDBA74; background-color: #FFFFFF; }
+        .miss-box .qgroup-title { background-color: #FFEDD5; border-color: #FDBA74; color: #9A3412; }
+
+        /* === 主題切換 === */
+        body.theme-default { background-color: #EEEEEE; color: #000000; }
+        body.theme-dark { background-color: #121212; color: #E0E0E0; }
+        .theme-dark .qgroup { background-color: #1E1E1E; border-color: #333; }
+        .theme-dark .qgroup-title { background-color: #2D3748; border-color: #4A5568; color: #90CDF4; }
+        .theme-dark table { background-color: #1E1E1E; }
+        .theme-dark th { background-color: #2D3748; color: #90CDF4; border-color: #4A5568; }
+        .theme-dark td { border-color: #4A5568; }
+        .theme-dark input, .theme-dark select { background-color: #333; border-color: #555; color: #FFF; }
+        .theme-dark button { background-color: #4A5568; color: #FFF; border-color: #2D3748; }
+        .theme-dark .fail-box { border-color: #9B2C2C; background-color: #1E1E1E; }
+        .theme-dark .fail-box .qgroup-title { background-color: #742A2A; border-color: #9B2C2C; color: #FEB2B2; }
+        .theme-dark .miss-box { border-color: #9C4221; background-color: #1E1E1E; }
+        .theme-dark .miss-box .qgroup-title { background-color: #7B341E; border-color: #9C4221; color: #FBD38D; }
+    </style>
+</head>
+<body class="theme-default">
+
+<div class="container">
+    <div class="left-panel">
+        <h2 style="text-align: center; margin: 0; font-size: 22px;">🎓 實踐大學日間學士班應屆畢業生畢業條件自我檢核表</h2>
+        
+        <div class="qgroup">
+            <div class="qgroup-title">【自我檢核說明與提醒】</div>
+            <div style="font-size: 13px; line-height: 1.6;">
+                1. 請同學依據所屬學年度之「新生適用課程計畫表」，搭配「校務系統→教務資訊系統」進行畢業條件自我檢核。<br>
+                2. 附件提供之〔已修學分〕僅供參考：各類學分數均應獨立個別計算並符合各類應修規定。<br>
+                <span style="color:red; font-weight:bold;">⚠️ 警告：請勿自行以『加總後之總學分數』為畢業檢核標準！（必修學分欠缺者即使總學分破128亦無法畢業）</span>
+            </div>
+        </div>
+
+        <div class="qgroup">
+            <div class="qgroup-title">步驟 1 - 畢業門檻通過情形</div>
+            <table>
+                <tr><th>中文能力門檻</th><th>英文能力門檻</th><th>體適能門檻</th><th>學系門檻</th></tr>
+                <tr><td id="step1-cht">--</td><td id="step1-eng">--</td><td id="step1-phy">--</td><td id="step1-dep">--</td></tr>
+            </table>
+        </div>
+
+        <div class="qgroup">
+            <div class="qgroup-title">步驟 2 - 必修學分檢核</div>
+            <div style="font-size: 12px; margin-bottom: 8px; color: #4B5563;">💡 <i>通識提醒：須跨 4 個(含)以上領域課程，且畢業前須修畢「智慧數位領域課程」1 門。</i></div>
+            <table>
+                <tr>
+                    <th width="15%">學分類別</th><th width="15%">校必修</th><th width="40%">通識自選</th><th width="15%">院必修</th><th width="15%">系必修</th>
+                </tr>
+                <tr>
+                    <td>應修</td><td id="req-校必">0</td><td id="req-通識">0</td><td id="req-院必">0</td><td id="req-系必">0</td>
+                </tr>
+                <tr>
+                    <td>已完成(114-1前)</td><td id="done-校必">0</td>
+                    <td>
+                        <div id="done-通識" style="margin-bottom: 4px;">0</div>
+                        <div class="ge-grid">
+                            <label><input type="checkbox" disabled id="ge-done-1"> 自然科學</label>
+                            <label><input type="checkbox" disabled id="ge-done-2"> 人文思維</label>
+                            <label><input type="checkbox" disabled id="ge-done-3"> 美學涵養</label>
+                            <label><input type="checkbox" disabled id="ge-done-4"> 公民社會</label>
+                            <label><input type="checkbox" disabled id="ge-done-5"> 全球視野</label>
+                            <label><input type="checkbox" disabled id="ge-done-6"> 智慧數位</label>
+                            <label><input type="checkbox" disabled id="ge-done-7"> 外語學用</label>
+                            <label><input type="checkbox" disabled id="ge-done-8"> 健康促進</label>
+                        </div>
+                    </td>
+                    <td id="done-院必">0</td><td id="done-系必">0</td>
+                </tr>
+                <tr>
+                    <td>修習中(114-2)</td><td id="curr-校必">0</td>
+                    <td>
+                        <div id="curr-通識" style="margin-bottom: 4px;">0</div>
+                        <div class="ge-grid">
+                            <label><input type="checkbox" disabled id="ge-curr-1"> 自然科學</label>
+                            <label><input type="checkbox" disabled id="ge-curr-2"> 人文思維</label>
+                            <label><input type="checkbox" disabled id="ge-curr-3"> 美學涵養</label>
+                            <label><input type="checkbox" disabled id="ge-curr-4"> 公民社會</label>
+                            <label><input type="checkbox" disabled id="ge-curr-5"> 全球視野</label>
+                            <label><input type="checkbox" disabled id="ge-curr-6"> 智慧數位</label>
+                            <label><input type="checkbox" disabled id="ge-curr-7"> 外語學用</label>
+                            <label><input type="checkbox" disabled id="ge-curr-8"> 健康促進</label>
+                        </div>
+                    </td>
+                    <td id="curr-院必">0</td><td id="curr-系必">0</td>
+                </tr>
+                <tr>
+                    <td>尚待修習(115-1及115-2)</td><td id="futu-校必">0</td>
+                    <td>
+                        <div id="futu-通識" style="margin-bottom: 4px;">0</div>
+                        <div class="ge-grid">
+                            <label><input type="checkbox" disabled id="ge-futu-1"> 自然科學</label>
+                            <label><input type="checkbox" disabled id="ge-futu-2"> 人文思維</label>
+                            <label><input type="checkbox" disabled id="ge-futu-3"> 美學涵養</label>
+                            <label><input type="checkbox" disabled id="ge-futu-4"> 公民社會</label>
+                            <label><input type="checkbox" disabled id="ge-futu-5"> 全球視野</label>
+                            <label><input type="checkbox" disabled id="ge-futu-6"> 智慧數位</label>
+                            <label><input type="checkbox" disabled id="ge-futu-7"> 外語學用</label>
+                            <label><input type="checkbox" disabled id="ge-futu-8"> 健康促進</label>
+                        </div>
+                    </td>
+                    <td id="futu-院必">0</td><td id="futu-系必">0</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="qgroup">
+            <div class="qgroup-title">步驟 3 - 選修學分檢核</div>
+            <table>
+                <tr><th width="15%">學分類別</th><th>本系專業選修(系選)</th><th>選修總學分數(總選修)</th></tr>
+                <tr><td>應修</td><td id="req-系選">0</td><td id="req-選修">0</td></tr>
+                <tr><td>已完成(114-1前)</td><td id="done-系選">0</td><td id="done-選修">0</td></tr>
+                <tr><td>修習中(114-2)</td><td id="curr-系選">0</td><td id="curr-選修">0</td></tr>
+                <tr><td>尚待修習(115-1及115-2)</td><td id="futu-系選">0</td><td id="futu-選修">0</td></tr>
+            </table>
+        </div>
+
+        <div class="qgroup">
+            <div class="qgroup-title">步驟 4 - 其他身分</div>
+            <div style="font-size: 13px;">
+                <label><input type="radio" name="identity" checked> 無</label>
+                <label style="margin-left: 15px;"><input type="radio" name="identity"> 有: 雙主修、輔系 (另依據應修科目檢核)</label>
+                <div style="color: red; margin-top: 8px;">( ⚠️ 註：本系統無法自動判別雙主修或輔系，請依實際身分自行勾選與核對規定 )</div>
+            </div>
+        </div>
+
+        <div class="records-row">
+            <div class="record-box fail-box">
+                <div class="qgroup-title">❌ 歷年不及格 / 停修紀錄</div>
+                <div id="list-failed" class="record-content"></div>
+            </div>
+            <div class="record-box miss-box">
+                <div class="qgroup-title">⏳ 尚待修習 / 未通過之必修課程明細</div>
+                <div id="list-missing" class="record-content"></div>
+            </div>
+        </div>
+
+        <div class="qgroup">
+            <div class="qgroup-title">總結_畢業條件評估</div>
+            <table>
+                <tr><th>本學期結束預計取得總學分</th><th>畢業情況評估</th><th>學生簽名</th></tr>
+                <tr><td id="summary-credits" style="height: 40px; font-weight: bold; font-size: 16px;">--</td><td id="summary-status" style="font-size: 15px;">--</td><td></td></tr>
+            </table>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <div class="qgroup">
+            <div class="qgroup-title">⚙️ 系統設定</div>
+            <div class="form-row">
+                <label>學號:</label>
+                <input type="text" id="uid" placeholder="輸入學號">
+            </div>
+            <div class="form-row">
+                <label>密碼:</label>
+                <input type="password" id="pwd" placeholder="輸入密碼">
+            </div>
+            <div class="form-row">
+                <label>系統主題:</label>
+                <select id="theme" onchange="changeTheme()">
+                    <option value="theme-default">系統預設 (Fusion)</option>
+                    <option value="theme-dark">深色模式 (Dark)</option>
+                </select>
+            </div>
+            <div style="margin-top: 10px; font-size: 13px; line-height: 1.8;">
+                <label><input type="checkbox" id="chk-eng"> 學校網頁啟用 ENG 英文版</label><br>
+                <label><input type="checkbox" id="chk-headless" checked> 開啟後臺運行 (隱藏瀏覽器)</label>
+            </div>
+            <button id="btn-start" style="margin-top: 15px;" onclick="startAudit()">🎉 開始檢核</button>
+        </div>
+
+        <div class="qgroup" style="margin-top: 0;">
+            <div class="qgroup-title">📜 執行日誌</div>
+            <textarea id="console-log" class="console-log" readonly></textarea>
+        </div>
+    </div>
+</div>
+
+<script>
+    function changeTheme() {
+        document.body.className = document.getElementById("theme").value;
+    }
+
+    function logMsg(msg) {
+        const logBox = document.getElementById("console-log");
+        logBox.value += msg + "\n";
+        logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    async function startAudit() {
+        const uid = document.getElementById("uid").value.trim();
+        const pwd = document.getElementById("pwd").value.trim();
+        
+        if (!uid || !pwd) {
+            alert("請填寫學號與密碼！");
+            return;
+        }
+
+        document.getElementById("btn-start").disabled = true;
+        document.getElementById("btn-start").innerText = "⏳ 雲端檢核中...";
+        document.getElementById("console-log").value = "";
+        logMsg("🚀 啟動檢核任務，發送請求至本機伺服器...");
+
+        try {
+            const response = await fetch('/api/audit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    student_id: uid,
+                    password: pwd,
+                    is_eng: document.getElementById("chk-eng").checked,
+                    is_headless: document.getElementById("chk-headless").checked
+                })
+            });
+
+            if (!response.ok) throw new Error("伺服器回應錯誤");
+
+            const data = await response.json();
+            if (data.error) throw new Error(data.error);
+            
+            updateUI(data);
+            logMsg("✅ 檢核完成！資料已更新至畫面。");
+
+        } catch (error) {
+            logMsg("❌ 發生錯誤: " + error.message);
+        } finally {
+            document.getElementById("btn-start").disabled = false;
+            document.getElementById("btn-start").innerText = "🎉 開始檢核";
+        }
+    }
+
+    function updateUI(data) {
+        // Step 1: 精準判斷未通過與通過
+        const s1 = data.step1 || {};
+        const steps = ['cht', 'eng', 'phy', 'dep'];
+        steps.forEach(k => {
+            const el = document.getElementById(`step1-${k}`);
+            const text = s1[k] || '--';
+            el.innerText = text;
+            if (text.includes("未通過")) {
+                el.style.color = "#DC2626";
+            } else if (text.includes("通過")) {
+                el.style.color = "#15803D";
+            } else {
+                el.style.color = "";
+            }
+            el.style.fontWeight = "bold";
+        });
+
+        // Step 2 & 3: 學分基本填入與加總
+        const stages = ['req', 'done', 'curr', 'futu'];
+        const cats = ['校必', '院必', '系必', '系選', '選修'];
+        const geMap = {
+            1: '自然科學', 2: '人文思維', 3: '美學涵養', 4: '公民社會',
+            5: '全球視野', 6: '智慧數位', 7: '外語學用', 8: '健康促進'
+        };
+
+        let totalCurrentCredits = 0; 
+        let totalFutureCredits = 0; // 統計「尚待修習」的總學分數
+
+        stages.forEach(stage => {
+            if (!data[stage]) return;
+            cats.forEach(cat => {
+                const el = document.getElementById(`${stage}-${cat}`);
+                if (el) {
+                    const val = data[stage][cat] || 0;
+                    el.innerText = val;
+                    
+                    // 累加預計可取得總學分（排除系選，避免重複計算）
+                    if((stage === 'done' || stage === 'curr') && cat !== '系選') {
+                        totalCurrentCredits += val;
+                    }
+                    // 統計未來尚待修習學分（同樣排除系選防止重複）
+                    if(stage === 'futu' && cat !== '系選') {
+                        totalFutureCredits += val;
+                    }
+                }
+            });
+            
+            // 處理通識數字
+            const genTotal = Object.keys(data[stage]).filter(k => k.startsWith('通識_')).reduce((sum, k) => sum + data[stage][k], 0);
+            const elGen = document.getElementById(`${stage}-通識`);
+            if (elGen) {
+                const val = stage === 'futu' ? (data[stage]['通識_未分類'] || 0) : genTotal;
+                elGen.innerText = val;
+                if(stage === 'done' || stage === 'curr') totalCurrentCredits += val;
+                if(stage === 'futu') totalFutureCredits += val;
+            }
+
+            // 先填入已完成和修習中的打勾狀態
+            if (stage === 'done' || stage === 'curr') {
+                for (let i = 1; i <= 8; i++) {
+                    const cb = document.getElementById(`ge-${stage}-${i}`);
+                    if (cb) cb.checked = (data[stage][`通識_${geMap[i]}`] > 0);
+                }
+            }
+        });
+
+        // 【功能優化】：尚待修習（futu）的 8 大領域，自動將「沒修過也沒修習中」的領域勾選起來
+        for (let i = 1; i <= 8; i++) {
+            const cbFutu = document.getElementById(`ge-futu-${i}`);
+            if (cbFutu) {
+                const isDone = document.getElementById(`ge-done-${i}`).checked;
+                const isCurr = document.getElementById(`ge-curr-${i}`).checked;
+                // 如果既沒完成、也沒在修習中，就代表未來「尚待修習」，自動打勾！
+                cbFutu.checked = (!isDone && !isCurr);
+            }
+        }
+
+        // 填入異常紀錄明細
+        const failBox = document.getElementById("list-failed");
+        if (data.failed_courses && data.failed_courses.length > 0) {
+            failBox.innerHTML = data.failed_courses.join("<br>");
+        } else {
+            failBox.innerHTML = "無";
+        }
+
+        const missBox = document.getElementById("list-missing");
+        let hasMissingRequired = false;
+        if (data.missing_courses && data.missing_courses.length > 0) {
+            missBox.innerHTML = data.missing_courses.map(c => `${c[0]} (${c[1]})`).join("<br>");
+            hasMissingRequired = true;
+        } else {
+            missBox.innerHTML = "無";
+        }
+        
+        // --- 【全新核心邏輯】：包容大三生的畢業情況評估 ---
+        document.getElementById("summary-credits").innerText = totalCurrentCredits > 0 ? totalCurrentCredits : "--";
+        const statusEl = document.getElementById("summary-status");
+        
+        if (totalCurrentCredits === 0) {
+            statusEl.innerText = "--";
+            statusEl.style.color = "";
+            return;
+        }
+
+        const isFutuClear = (
+            (data.futu["校必"] || 0) === 0 &&
+            (data.futu["院必"] || 0) === 0 &&
+            (data.futu["系必"] || 0) === 0 &&
+            (data.futu["通識_未分類"] || 0) === 0 &&
+            (data.futu["選修"] || 0) === 0
+        );
+
+        if (isFutuClear && !hasMissingRequired) {
+            // 1. 完全無欠缺，可以直接畢業
+            statusEl.innerText = "✅ 條件已完全滿足";
+            statusEl.style.color = "#15803D"; 
+        } else if (totalFutureCredits <= 45) {
+            // 2. 欠缺學分在 45 學分以內 (大四一整年絕對修得完)
+            statusEl.innerText = "✅ 大四下學期可修完總畢業學分數";
+            statusEl.style.color = "#15803D"; 
+        } else if (totalFutureCredits <= 54) {
+            // 3. 欠缺學分在 45 ~ 54 之間 (需要大四修滿 + 暑修)
+            statusEl.innerText = "⚡ 預計大四下暑修後可畢業";
+            statusEl.style.color = "#D97706"; 
+        } else {
+            // 4. 欠超過 54 學分，大四一年也救不回來
+            statusEl.innerText = "❌ 延修";
+            statusEl.style.color = "#DC2626"; 
+        }
+        statusEl.style.fontWeight = "bold";
+    }
+</script>
+</body>
+</html>

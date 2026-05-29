@@ -1,0 +1,24 @@
+# Python 暫存檔
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 虛擬環境 (絕對不要把幾百MB的環境推上Git)
+env/
+venv/
+
+# AI 代理與編輯器設定檔
+.claude/
+.vscode/
+
+# 打包與發行檔案 (這些不屬於原始碼，後續放在 GitHub Releases)
+SchoolScraper_Release/
+*.zip
+*.rar
+server.build/
+SchoolScraper_Web.build/
+SchoolScraper_Web.dist/
+
+# 作業系統暫存檔
+.DS_Store
+Thumbs.db
