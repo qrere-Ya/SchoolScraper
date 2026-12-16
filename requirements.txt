@@ -15,3 +15,7 @@ beautifulsoup4
 lxml
 PyQt5
 requests==2.32.5
+pypdf
+
+fastapi
+uvicorn

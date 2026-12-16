@@ -1,0 +1,30 @@
+{
+  "year": 107,
+  "dept": "管理學院 資訊科技與管理學系 日間學士班",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/514911765.pdf",
+  "verified": true,
+  "verified_method": "ocr+manual-visual",
+  "graduation_total": 128,
+  "req": {
+    "校必": 28,
+    "院必": 24,
+    "系必": 41,
+    "選修": 35,
+    "系選": 15
+  },
+  "school_required_includes_ge": true,
+  "ge": {
+    "total": 10,
+    "min_domains": 5,
+    "credits_per_domain": 2,
+    "must_have": []
+  },
+  "evidence": [
+    "(1) 畢業總學分最低:128學分",
+    "(2) 校訂必修 :28學分 , 博雅精選最低:10學分",
+    "(3) 院訂必修:24學分",
+    "學分數規範 (4) 系訂必修 : 41學分",
+    "(6) 系組選修學分數:35學分(專業選修最低:15學分)"
+  ],
+  "note": "文字層為亂碼，數值由 OCR 讀出，再目視 PDF 第 3 頁「學分數規範」逐項核對。校訂必修 28 學分已含通識（博雅精選 10），分析時須扣除。"
+}

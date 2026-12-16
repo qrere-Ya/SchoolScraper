@@ -1,0 +1,30 @@
+{
+  "year": 114,
+  "dept": "管理學院 資訊科技與管理學系 日間學士班",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/474/280_A_114_20260714.pdf",
+  "verified": true,
+  "verified_method": "pypdf+pdftotext",
+  "graduation_total": 128,
+  "req": {
+    "校必": 18,
+    "院必": 21,
+    "系必": 41,
+    "選修": 38,
+    "系選": 22
+  },
+  "school_required_includes_ge": false,
+  "ge": {
+    "total": 10,
+    "min_domains": 4,
+    "credits_per_domain": 2,
+    "must_have": []
+  },
+  "evidence": [
+    "(1) 畢業總學分最低：128學分",
+    "(2) 校訂必修：18學分 , 興趣自選最低：10學分",
+    "(3) 院訂必修：21學分",
+    "學分數規範 (4) 系訂必修：41學分",
+    "(6) 選修學分數：38學分(本系專業選修最低：22學分)",
+    "2、本學系學生應修習「雲端運算與資訊安全學程」或「人工智慧與數位媒體學程」其中之一為必備深化學程，達學系專業選修學分數；另一跨領域學程可修習管理學院非主修"
+  ]
+}

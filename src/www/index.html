@@ -76,6 +76,8 @@
             </div>
         </div>
 
+        <div id="rules-banner" class="qgroup" style="display:none; font-size:13px; line-height:1.6;"></div>
+
         <div class="qgroup">
             <div class="qgroup-title">步驟 1 - 畢業門檻通過情形</div>
             <table>
@@ -86,7 +88,7 @@
 
         <div class="qgroup">
             <div class="qgroup-title">步驟 2 - 必修學分檢核</div>
-            <div style="font-size: 12px; margin-bottom: 8px; color: #4B5563;">💡 <i>通識提醒：須跨 4 個(含)以上領域課程，且畢業前須修畢「智慧數位領域課程」1 門。</i></div>
+            <div id="ge-note" style="font-size: 12px; margin-bottom: 8px; color: #4B5563;">💡 <i>通識提醒：依適用學年度規則顯示（檢核後更新）。</i></div>
             <table>
                 <tr>
                     <th width="15%">學分類別</th><th width="15%">校必修</th><th width="40%">通識自選</th><th width="15%">院必修</th><th width="15%">系必修</th>
@@ -95,7 +97,7 @@
                     <td>應修</td><td id="req-校必">0</td><td id="req-通識">0</td><td id="req-院必">0</td><td id="req-系必">0</td>
                 </tr>
                 <tr>
-                    <td>已完成(114-1前)</td><td id="done-校必">0</td>
+                    <td class="lbl-done">已完成</td><td id="done-校必">0</td>
                     <td>
                         <div id="done-通識" style="margin-bottom: 4px;">0</div>
                         <div class="ge-grid">
@@ -112,7 +114,7 @@
                     <td id="done-院必">0</td><td id="done-系必">0</td>
                 </tr>
                 <tr>
-                    <td>修習中(114-2)</td><td id="curr-校必">0</td>
+                    <td class="lbl-curr">修習中</td><td id="curr-校必">0</td>
                     <td>
                         <div id="curr-通識" style="margin-bottom: 4px;">0</div>
                         <div class="ge-grid">
@@ -129,7 +131,7 @@
                     <td id="curr-院必">0</td><td id="curr-系必">0</td>
                 </tr>
                 <tr>
-                    <td>尚待修習(115-1及115-2)</td><td id="futu-校必">0</td>
+                    <td class="lbl-futu">尚待修習</td><td id="futu-校必">0</td>
                     <td>
                         <div id="futu-通識" style="margin-bottom: 4px;">0</div>
                         <div class="ge-grid">
@@ -153,9 +155,9 @@
             <table>
                 <tr><th width="15%">學分類別</th><th>本系專業選修(系選)</th><th>選修總學分數(總選修)</th></tr>
                 <tr><td>應修</td><td id="req-系選">0</td><td id="req-選修">0</td></tr>
-                <tr><td>已完成(114-1前)</td><td id="done-系選">0</td><td id="done-選修">0</td></tr>
-                <tr><td>修習中(114-2)</td><td id="curr-系選">0</td><td id="curr-選修">0</td></tr>
-                <tr><td>尚待修習(115-1及115-2)</td><td id="futu-系選">0</td><td id="futu-選修">0</td></tr>
+                <tr><td class="lbl-done">已完成</td><td id="done-系選">0</td><td id="done-選修">0</td></tr>
+                <tr><td class="lbl-curr">修習中</td><td id="curr-系選">0</td><td id="curr-選修">0</td></tr>
+                <tr><td class="lbl-futu">尚待修習</td><td id="futu-系選">0</td><td id="futu-選修">0</td></tr>
             </table>
         </div>
 
@@ -179,10 +181,15 @@
             </div>
         </div>
 
+        <div id="other-box" class="qgroup" style="display:none; font-size:12px;">
+            <div class="qgroup-title">ℹ️ 未歸入必修／選修／通識的學分（抵免、認列等，請自行核對）</div>
+            <div id="list-other"></div>
+        </div>
+
         <div class="qgroup">
             <div class="qgroup-title">總結_畢業條件評估</div>
             <table>
-                <tr><th>本學期結束預計取得總學分</th><th>畢業情況評估</th><th>學生簽名</th></tr>
+                <tr><th id="th-credits">本學期結束預計取得總學分</th><th>畢業情況評估</th><th>學生簽名</th></tr>
                 <tr><td id="summary-credits" style="height: 40px; font-weight: bold; font-size: 16px;">--</td><td id="summary-status" style="font-size: 15px;">--</td><td></td></tr>
             </table>
         </div>
@@ -200,6 +207,13 @@
                 <input type="password" id="pwd" placeholder="輸入密碼">
             </div>
             <div class="form-row">
+                <label>適用學年度:</label>
+                <select id="cohort"><option value="">依學號自動判斷</option></select>
+            </div>
+            <div style="font-size: 12px; color: #6B7280; margin: -4px 0 10px 0; line-height: 1.5;">
+                降轉生、轉學生請改選實際適用的入學學年度。
+            </div>
+            <div class="form-row">
                 <label>系統主題:</label>
                 <select id="theme" onchange="changeTheme()">
                     <option value="theme-default">系統預設 (Fusion)</option>
@@ -210,7 +224,9 @@
                 <label><input type="checkbox" id="chk-eng"> 學校網頁啟用 ENG 英文版</label><br>
                 <label><input type="checkbox" id="chk-headless" checked> 開啟後臺運行 (隱藏瀏覽器)</label>
             </div>
+            <label style="font-size:13px;"><input type="checkbox" id="chk-refresh"> 重新抓取該屆修課計畫表</label>
             <button id="btn-start" style="margin-top: 15px;" onclick="startAudit()">🎉 開始檢核</button>
+            <button id="btn-demo" style="margin-top: 8px; background:#6B7280; color:#fff;" onclick="startDemo()">👀 示範模式（虛構資料，免登入）</button>
         </div>
 
         <div class="qgroup" style="margin-top: 0;">
@@ -221,6 +237,11 @@
 </div>
 
 <script>
+    window.addEventListener("DOMContentLoaded", () => {
+        loadCohorts();
+        document.getElementById("uid").addEventListener("blur", loadCohorts);
+    });
+
     function changeTheme() {
         document.body.className = document.getElementById("theme").value;
     }
@@ -245,6 +266,7 @@
         document.getElementById("console-log").value = "";
         logMsg("🚀 啟動檢核任務，發送請求至本機伺服器...");
 
+        const cohortVal = document.getElementById("cohort").value;
         try {
             const response = await fetch('/api/audit', {
                 method: 'POST',
@@ -253,7 +275,9 @@
                     student_id: uid,
                     password: pwd,
                     is_eng: document.getElementById("chk-eng").checked,
-                    is_headless: document.getElementById("chk-headless").checked
+                    is_headless: document.getElementById("chk-headless").checked,
+                    cohort: cohortVal ? parseInt(cohortVal) : null,
+                    refresh_rules: document.getElementById("chk-refresh").checked
                 })
             });
 
@@ -273,7 +297,58 @@
         }
     }
 
+    async function loadCohorts() {
+        try {
+            const r = await fetch('/api/cohorts?student_id=' + encodeURIComponent(document.getElementById("uid").value.trim()));
+            const j = await r.json();
+            const sel = document.getElementById("cohort");
+            const keep = sel.value;
+            sel.innerHTML = '<option value="">依學號自動判斷' + (j.guess ? `（${j.guess}）` : '') + '</option>' +
+                j.years.map(y => `<option value="${y}">${y} 學年度入學</option>`).join("");
+            sel.value = keep;
+        } catch (e) { /* 離線時保留預設選項 */ }
+    }
+
+    async function startDemo() {
+        const c = document.getElementById("cohort").value || document.getElementById("uid").value.trim().slice(0, 3);
+        const y = /^\d{3}$/.test(c) ? c : "112";
+        logMsg(`👀 示範模式：載入虛構學生資料（${y} 學年度入學）`);
+        try {
+            const r = await fetch('/api/demo?cohort=' + y);
+            updateUI(await r.json());
+            logMsg("✅ 示範資料已載入，內容為虛構，非真實成績。");
+        } catch (e) { logMsg("❌ 示範載入失敗: " + e.message); }
+    }
+
+    function renderRulesBanner(meta) {
+        const box = document.getElementById("rules-banner");
+        if (!meta) { box.style.display = "none"; return; }
+        const srcText = {live: "剛從學校課程計畫表抓取", cache: "本機快取（先前抓取）", seed: "內建規則",
+                         nearest: "借用相近學年規則", manual: "手動覆蓋規則", default: "內建預設"}[meta.source] || meta.source;
+        const ok = meta.verified && !meta.warning;
+        box.style.display = "block";
+        box.style.borderColor = ok ? "#86EFAC" : "#FCD34D";
+        box.innerHTML = `📘 <b>${meta.cohort} 學年度入學</b>・${meta.dept || ""}・規則來源：${srcText}` +
+            (meta.demo ? "・<b>示範資料</b>" : "") +
+            (meta.warning ? `<br>⚠️ ${meta.warning}` : "") +
+            (meta.school_required_note ? `<br>ℹ️ ${meta.school_required_note}` : "") +
+            (meta.source_url ? `<br><a href="${meta.source_url}" target="_blank">官方修課計畫表 PDF</a>` : "");
+    }
+
     function updateUI(data) {
+        // 動態學期標籤與規則來源
+        const L = data.labels || {};
+        [['done', '.lbl-done'], ['curr', '.lbl-curr'], ['futu', '.lbl-futu']].forEach(([k, sel]) => {
+            document.querySelectorAll(sel).forEach(el => { if (L[k]) el.innerText = L[k]; });
+        });
+        renderRulesBanner(data.rules_meta);
+        const gn = data.ge_notes;
+        if (gn) {
+            const must = (gn.must_have || []).length ? `，且畢業前須修畢「${gn.must_have.join('、')}領域課程」1 門` : "";
+            const warn = (gn.missing_must || []).length ? `　<b style="color:#B45309">尚缺：${gn.missing_must.join('、')}</b>` : "";
+            document.getElementById("ge-note").innerHTML = `💡 <i>通識提醒：共 ${gn.credits} 學分，須跨 ${gn.min_domains} 個(含)以上領域${must}。</i>${warn}`;
+        }
+
         // Step 1: 精準判斷未通過與通過
         const s1 = data.step1 || {};
         const steps = ['cht', 'eng', 'phy', 'dep'];
@@ -359,6 +434,14 @@
             failBox.innerHTML = "無";
         }
 
+        const otherBox = document.getElementById("other-box");
+        if (data.other_courses && data.other_courses.length > 0) {
+            document.getElementById("list-other").innerHTML = data.other_courses.join("<br>");
+            otherBox.style.display = "block";
+        } else {
+            otherBox.style.display = "none";
+        }
+
         const missBox = document.getElementById("list-missing");
         let hasMissingRequired = false;
         if (data.missing_courses && data.missing_courses.length > 0) {
@@ -378,30 +461,13 @@
             return;
         }
 
-        const isFutuClear = (
-            (data.futu["校必"] || 0) === 0 &&
-            (data.futu["院必"] || 0) === 0 &&
-            (data.futu["系必"] || 0) === 0 &&
-            (data.futu["通識_未分類"] || 0) === 0 &&
-            (data.futu["選修"] || 0) === 0
-        );
-
-        if (isFutuClear && !hasMissingRequired) {
-            // 1. 完全無欠缺，可以直接畢業
-            statusEl.innerText = "✅ 條件已完全滿足";
-            statusEl.style.color = "#15803D"; 
-        } else if (totalFutureCredits <= 45) {
-            // 2. 欠缺學分在 45 學分以內 (大四一整年絕對修得完)
-            statusEl.innerText = "✅ 大四下學期可修完總畢業學分數";
-            statusEl.style.color = "#15803D"; 
-        } else if (totalFutureCredits <= 54) {
-            // 3. 欠缺學分在 45 ~ 54 之間 (需要大四修滿 + 暑修)
-            statusEl.innerText = "⚡ 預計大四下暑修後可畢業";
-            statusEl.style.color = "#D97706"; 
-        } else {
-            // 4. 欠超過 54 學分，大四一年也救不回來
-            statusEl.innerText = "❌ 延修";
-            statusEl.style.color = "#DC2626"; 
+        // 評估由後端依該屆規則與剩餘學期計算（不再寫死 45/54 學分）
+        const ev = data.summary && data.summary.evaluation;
+        if (ev) {
+            statusEl.innerText = ev.text;
+            statusEl.style.color = {done: "#15803D", ok: "#15803D", summer: "#D97706", delay: "#DC2626"}[ev.code] || "";
+            const sm = data.summary;
+            document.getElementById("th-credits").innerText = `${data.labels ? data.labels.curr.replace("修習中", "本學期") : "本學期"}結束預計取得總學分（畢業門檻 ${sm.graduation_total}）`;
         }
         statusEl.style.fontWeight = "bold";
     }
