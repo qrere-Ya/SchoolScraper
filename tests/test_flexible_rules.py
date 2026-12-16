@@ -37,8 +37,10 @@ def test_rules_resolution_and_fallback():
     assert r112["req"]["系選"] == 15 and m112["verified"]
     r114, _ = rules.resolve_rules(114, allow_network=False)
     assert r114["req"]["系選"] == 22
-    r113, m113 = rules.resolve_rules(113, allow_network=False)
-    assert m113["source"] == "nearest" and "請核對" in m113["warning"]
+    # 沒有種子的學年（例如尚未公布的 116）借用最接近的 115，並警告請核對
+    r116, m116 = rules.resolve_rules(116, allow_network=False)
+    assert m116["source"] == "nearest" and "請核對" in m116["warning"] and not m116["verified"]
+    assert r116["req"]["系必"] == 44
 
 
 def test_parse_requirements_from_text():
@@ -72,14 +74,14 @@ def test_demo_analysis_and_dynamic_labels():
     assert d["labels"]["futu"] == "尚待修習(115-2)"
     assert d["req"]["系選"] == 15
     assert d["failed_courses"] and d["missing_courses"] and d["other_courses"]
-    assert d["ge_notes"]["missing_must"] == ["智慧數位"]
+    assert d["ge_notes"]["missing_must"] == []  # 官方計畫表沒有規定必修的通識領域
     assert d["futu"]["通識_未分類"] >= 2
 
 
 def test_requirements_follow_cohort():
     assert build_demo(112)["req"]["系選"] == 15
     assert build_demo(114)["req"]["系選"] == 22
-    assert build_demo(113)["rules_meta"]["warning"]
+    assert build_demo(116)["rules_meta"]["warning"]
 
 
 def test_evaluation_boundaries():

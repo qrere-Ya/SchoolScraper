@@ -1,8 +1,6 @@
 import os
 import asyncio
 import tempfile
-import nodriver as uc
-import ddddocr
 from bs4 import BeautifulSoup
 
 from src.core import rules as rules_mod
@@ -91,6 +89,12 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
     req = get_empty_summary()
     req.update({k: rules["req"][k] for k in ("校必", "院必", "系必", "選修", "系選")})
     req["通識_未分類"] = ge["total"]
+    # 106、107 學年度的「校訂必修 28」把通識（博雅精選）合併計算：校必與通識分開統計，所以校必要扣掉通識學分
+    school_required_note = ""
+    if rules.get("school_required_includes_ge"):
+        req["校必"] = max(0, rules["req"]["校必"] - ge["total"])
+        school_required_note = (f"{cohort} 學年度計畫表的校訂必修 {rules['req']['校必']} 學分已含通識 {ge['total']} 學分，"
+                                f"校必實際為 {req['校必']} 學分，通識 {ge['total']} 學分另列。")
     data = {
         "step1": {"cht": "未取得", "eng": "未取得", "phy": "未取得", "dep": "未取得"},
         "req": req, "done": get_empty_summary(), "curr": get_empty_summary(), "futu": get_empty_summary(),
@@ -209,11 +213,15 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
         "remaining_sems": [rules_mod.sem_str(s) for s in remain],
         "evaluation": evaluation,
     }
-    data["rules_meta"] = dict(rules_meta or {}, cohort=cohort, dept=rules.get("dept", ""))
+    data["rules_meta"] = dict(rules_meta or {}, cohort=cohort, dept=rules.get("dept", ""),
+                              school_required_includes_ge=bool(rules.get("school_required_includes_ge")),
+                              school_required_note=school_required_note)
     return data
 
 
 async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False):
+    import nodriver as uc   # 延後匯入：只有真的要登入校務系統時才需要，單元測試不必安裝
+    import ddddocr
     print(f"🚀 [LOG] 開始檢核: {student_id} (Headless: {is_headless})")
 
     # 規則：先確定適用學年度（手動選擇 > 學號推算 > 預設），再載入該屆規則

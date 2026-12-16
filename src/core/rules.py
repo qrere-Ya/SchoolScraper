@@ -12,8 +12,13 @@ import datetime
 import json
 import os
 import re
+import sys
 
 RULES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rules")
+# 打包成單一 EXE 後 RULES_DIR 位在執行時才解壓的暫存資料夾（種子規則唯讀）；
+# 手動覆蓋與抓取快取要放在 EXE 旁邊的 rules 資料夾，下次執行才還在、使用者也找得到。
+USER_RULES_DIR = (os.path.join(os.path.dirname(sys.executable), "rules")
+                  if getattr(sys, "frozen", False) else RULES_DIR)
 CACHE_TTL_DAYS = 7
 FIRST_YEAR = 106
 
@@ -23,7 +28,10 @@ DEFAULT_RULES = {
     "graduation_total": 128,
     "years_to_graduate": 4,
     "req": {"校必": 18, "院必": 21, "系必": 41, "選修": 38, "系選": 15},
-    "ge": {"total": 10, "min_domains": 4, "credits_per_domain": 2, "must_have": ["智慧數位"]},
+    # 106、107 的「校訂必修 28」已含通識（博雅精選 10）；分析引擎看到這個旗標會先扣掉通識學分
+    "school_required_includes_ge": False,
+    # 官方計畫表並沒有規定必修的通識領域，所以預設不設 must_have
+    "ge": {"total": 10, "min_domains": 4, "credits_per_domain": 2, "must_have": []},
     "dept_course_prefixes": ["28", "ITM"],
     # 沿用原程式門檻：兩學期 45 學分、暑修再加 9 學分
     "capacity": {"per_semester": 22.5, "summer": 9},
@@ -93,14 +101,14 @@ def resolve_rules(year, refresh=False, allow_network=True, timeout=8):
     year = int(year) if year else DEFAULT_RULES["year"]
     meta = {"year": year, "source": "default", "verified": False, "warning": "", "source_url": ""}
 
-    manual = _read_json(os.path.join(RULES_DIR, "manual", f"{year}.json"))
+    manual = _read_json(os.path.join(USER_RULES_DIR, "manual", f"{year}.json"))
     if manual:
         rules = _merge(DEFAULT_RULES, manual)
         rules["year"] = year
         meta.update(source="manual", verified=True)
         return rules, meta
 
-    cache_path = os.path.join(RULES_DIR, "cache", f"{year}.json")
+    cache_path = os.path.join(USER_RULES_DIR, "cache", f"{year}.json")
     cache = _read_json(cache_path)
     fetched_now = False
 
@@ -136,7 +144,10 @@ def resolve_rules(year, refresh=False, allow_network=True, timeout=8):
         rules = _merge(DEFAULT_RULES, seed)
         rules["year"] = year
         exact = seed_year == year
-        meta.update(source="seed" if exact else "nearest", verified=bool(seed.get("verified")) and exact)
+        meta.update(source="seed" if exact else "nearest", verified=bool(seed.get("verified")) and exact,
+                    source_url=seed.get("source_url", "") if exact else "")
+        if exact and seed.get("assumed_from"):
+            meta["warning"] = (meta["warning"] + f" 網站上沒有 {year} 學年度學士班計畫表，部分欄位暫以 {seed['assumed_from']} 學年度代入，請核對。").strip()
         if not exact:
             meta["warning"] = (meta["warning"] + f" 找不到 {year} 學年規則，暫用 {seed_year} 學年，請核對。").strip()
         elif not meta["verified"]:

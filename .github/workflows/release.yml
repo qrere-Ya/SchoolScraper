@@ -1,0 +1,70 @@
+name: Release
+
+# 推送 v* 標籤（例如 v0.3.0）時：跑單元測試 → PyInstaller 打包單一 EXE → 建立 GitHub Release 並上傳
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install nodriver "ddddocr==1.5.6" "numpy==1.26.4" fastapi uvicorn pydantic `
+            beautifulsoup4 lxml requests pypdf pytest pyinstaller
+
+      - name: Unit tests
+        shell: pwsh
+        run: python -m pytest tests
+
+      - name: Build single-file EXE
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --name SchoolScraper `
+            --paths . `
+            --add-data "src/ocr_model;src/ocr_model" `
+            --add-data "src/www;src/www" `
+            --add-data "src/rules;src/rules" `
+            --collect-all ddddocr `
+            --collect-all nodriver `
+            --collect-all onnxruntime `
+            --collect-submodules uvicorn `
+            --hidden-import lxml.etree `
+            src/server.py
+
+      - name: Smoke test the EXE
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\SchoolScraper.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            try {
+              $r = Invoke-RestMethod "http://127.0.0.1:16888/api/rules/112"
+              if ($r.rules.year -eq 112) { $ok = $true; break }
+            } catch {}
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "EXE did not serve /api/rules/112 within 120 seconds" }
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: SchoolScraper ${{ github.ref_name }} (Beta)
+          body_path: .github/release-notes.md
+          prerelease: true
+          files: dist/SchoolScraper.exe

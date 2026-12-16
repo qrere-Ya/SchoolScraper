@@ -331,6 +331,7 @@
         box.innerHTML = `📘 <b>${meta.cohort} 學年度入學</b>・${meta.dept || ""}・規則來源：${srcText}` +
             (meta.demo ? "・<b>示範資料</b>" : "") +
             (meta.warning ? `<br>⚠️ ${meta.warning}` : "") +
+            (meta.school_required_note ? `<br>ℹ️ ${meta.school_required_note}` : "") +
             (meta.source_url ? `<br><a href="${meta.source_url}" target="_blank">官方修課計畫表 PDF</a>` : "");
     }
 

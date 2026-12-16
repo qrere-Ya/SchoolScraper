@@ -1,0 +1,13 @@
+{
+  "year": 106,
+  "dept": "管理學院 資訊科技與管理學系 日間學士班",
+  "verified": false,
+  "verified_method": "none",
+  "source_url": "",
+  "assumed_from": 107,
+  "graduation_total": 128,
+  "req": {"校必": 28, "院必": 24, "系必": 41, "選修": 35, "系選": 15},
+  "school_required_includes_ge": true,
+  "ge": {"total": 10, "min_domains": 5, "credits_per_domain": 2, "must_have": []},
+  "note": "課程計畫網站 106 學年度頁面上，資訊科技與管理學系只有碩士班的 PDF，沒有日間學士班檔案，無法核對。校必 28（含通識）依使用者說明；其餘欄位暫以 107 學年度數值代入。通識 10 學分、五大學群各一門來自官方「106 學年度日間部大一新生通識課程學分說明」。取得 106 學年度學士班計畫表後，請放入 src/rules/manual/106.json 或重新產生。"
+}

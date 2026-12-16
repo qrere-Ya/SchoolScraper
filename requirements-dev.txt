@@ -1,0 +1,3 @@
+# 開發與 CI 用（單元測試、打包）；執行時依賴見 requirements.txt
+pytest
+pyinstaller
