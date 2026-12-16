@@ -96,13 +96,24 @@ def evaluate(futu_credits, has_missing, remain, last, capacity):
     return {"code": "delay", "text": "❌ 延修"}
 
 
-def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None):
+# 運動績優生（體保生）：計畫表備註寫明「須至少於運動與健康促進領域修畢『運動代表隊-運動專項訓練(1)-(4)』8 學分，
+# 不受領域限制」。經學校回覆（使用者本人，運動績優生）：通識只需修運動專項訓練 8 學分，體育興趣選項不需修。
+ATHLETE_KEYWORDS = ("運動專項訓練", "運動代表隊")
+ATHLETE_GE_CREDITS = 8
+
+
+def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None, athlete=None):
+    """athlete：None＝依課程名稱自動偵測（有運動專項訓練／運動代表隊課程就視為運動績優生）、True／False＝手動指定。"""
     if rules is None:
         rules, rules_meta = rules_mod.resolve_rules(None, allow_network=False)
     cohort = rules["year"]
     years = rules.get("years_to_graduate", 4)
     prefixes = rules.get("dept_course_prefixes", ["28", "ITM"])
     ge = rules["ge"]
+    detected = any(k in (html_sd or "") or k in (html_sc or "") for k in ATHLETE_KEYWORDS)
+    is_athlete = detected if athlete is None else bool(athlete)
+    train_done = train_curr = 0          # 運動專項訓練已修／修習中學分
+    pe_exempt = {}                       # 運動績優生免修的校必體育列：plan key -> (名稱, 學分)
 
     req = get_empty_summary()
     req.update({k: rules["req"][k] for k in ("校必", "院必", "系必", "選修", "系選")})
@@ -134,6 +145,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                 crd = int(crd_str) if crd_str.isdigit() else 0
                 categorize_credit(data["curr"], c_type, crd, remark, code_raw, prefixes,
                                   data["other_courses"], name_raw)
+                if "運動專項訓練" in name_raw: train_curr += crd
 
     sems_seen = []
     if html_sd:
@@ -178,7 +190,10 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
 
                 if any(x in req_type for x in ["2-校必", "3-院必", "4-系必"]):
                     if code not in passed_codes and name not in passed_names and code not in current_codes and name not in current_names:
-                        if req_name and req_name != "&nbsp;" and len(req_name.strip()) > 1:
+                        if is_athlete and "2-校必" in req_type and "體育" in req_name:
+                            pc = cell(cols, -11)
+                            pe_exempt[(plan_period, plan_code, req_name)] = (req_name, int(pc) if pc.isdigit() else 0)
+                        elif req_name and req_name != "&nbsp;" and len(req_name.strip()) > 1:
                             data["missing_courses"].append((req_name, req_type.replace('2-', '').replace('3-', '').replace('4-', '')))
 
                 plan_cat = next((v for k, v in PLAN_CATS.items() if k in req_type), None)
@@ -199,6 +214,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                     seen.add(f"{sem}_{code}")
                     categorize_credit(data["done"], c_type, int(crd_str), remark, code, prefixes,
                                       data["other_courses"], name)
+                    if "運動專項訓練" in name: train_done += int(crd_str)
 
     # 目前學期：以日期推算；若成績單已出現更晚的學期，則以其下一學期為準（降轉、延修也適用）
     if current_sem is None:
@@ -206,6 +222,13 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
         if sems_seen and max(sems_seen) >= current_sem:
             current_sem = rules_mod.sem_add(max(sems_seen), 1)
     labels, remain = stage_labels(current_sem, cohort, years)
+
+    exempt_credits = sum(c for _, c in pe_exempt.values())
+    if is_athlete:
+        # 運動績優生：免修體育（尚未修的體育列不列為應修）、通識只看運動專項訓練 8 學分，不套用領域數規定
+        req["校必"] = max(0, req["校必"] - exempt_credits)
+        ge = dict(ge, total=ATHLETE_GE_CREDITS, min_domains=0, must_have=[])
+        req["通識_未分類"] = ATHLETE_GE_CREDITS
 
     for cat in ["校必", "院必", "系必"]:
         data["futu"][cat] = max(0, data["req"][cat] - data["done"][cat] - data["curr"][cat])
@@ -220,6 +243,8 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
 
     gen_done = sum(v for k, v in data["done"].items() if k.startswith("通識_"))
     gen_curr = sum(v for k, v in data["curr"].items() if k.startswith("通識_"))
+    if is_athlete:   # 只計運動專項訓練的學分；其他通識學分視為超修（仍列入畢業學分，但不補足這 8 學分）
+        gen_done, gen_curr = train_done, train_curr
     ge_credit_deficit = max(0, ge["total"] - gen_done - gen_curr)
 
     data["futu"]["通識_未分類"] = max(ge_credit_deficit, needed_domains * ge["credits_per_domain"])
@@ -239,6 +264,10 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
     data["labels"] = labels
     data["ge_notes"] = {"missing_must": missing_must, "min_domains": ge["min_domains"],
                         "credits": ge["total"], "must_have": ge.get("must_have", [])}
+    data["athlete"] = {"enabled": is_athlete, "detected": detected, "manual": athlete is not None,
+                       "required": ATHLETE_GE_CREDITS, "train_done": train_done, "train_curr": train_curr,
+                       "pe_exempt_credits": exempt_credits if is_athlete else 0,
+                       "pe_exempt_courses": sorted({n for n, _ in pe_exempt.values()}) if is_athlete else []}
     data["summary"] = {
         "total_done_curr": total_of("done") + total_of("curr"),
         "futu_total": futu_total,
@@ -295,7 +324,7 @@ class BrowserNotFound(RuntimeError):
     """本機沒有可用的 Chromium 系瀏覽器。"""
 
 
-async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False):
+async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False, athlete=None):
     import nodriver as uc   # 延後匯入：只有真的要登入校務系統時才需要，單元測試不必安裝
     import ddddocr
     PROGRESS.clear()
@@ -405,7 +434,7 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
 
         print("✅ [LOG] 資料擷取完畢！進行學分運算...")
         browser.stop()
-        return analyze_html(html_sd0103, html_sc0106, rules=rules, rules_meta=rules_meta)
+        return analyze_html(html_sd0103, html_sc0106, rules=rules, rules_meta=rules_meta, athlete=athlete)
 
     except Exception as e:
         print(f"❌ [LOG] 發生嚴重錯誤: {e}")

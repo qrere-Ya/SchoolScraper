@@ -33,6 +33,7 @@ class AuditRequest(BaseModel):
     is_headless: bool
     cohort: Optional[int] = None          # 適用學年度（降轉、轉學可手動指定）；空白則由學號推算
     refresh_rules: bool = False           # 強制重新抓取修課計畫表
+    athlete: Optional[bool] = None        # 運動績優生（體保生）：None＝自動偵測、True／False＝手動指定
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -49,7 +50,7 @@ app = FastAPI(lifespan=lifespan)
 async def audit_endpoint(req: AuditRequest):
     try:
         result = await run_audit(req.student_id, req.password, req.is_eng, req.is_headless,
-                                 cohort=req.cohort, refresh_rules=req.refresh_rules)
+                                 cohort=req.cohort, refresh_rules=req.refresh_rules, athlete=req.athlete)
         if result is None:
             raise HTTPException(status_code=401, detail="登入失敗，請檢查學號與密碼")
         return result

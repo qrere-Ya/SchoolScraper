@@ -225,6 +225,11 @@
                 <label><input type="checkbox" id="chk-eng"> 學校網頁啟用 ENG 英文版</label><br>
                 <label><input type="checkbox" id="chk-headless" checked> 開啟後臺運行 (隱藏瀏覽器)</label>
             </div>
+            <div class="form-row">
+                <label>身分:</label>
+                <select id="athlete"><option value="">自動判斷（有運動專項訓練課程就套用運動績優生規定）</option>
+                    <option value="1">運動績優生（體保生）</option><option value="0">一般生</option></select>
+            </div>
             <label style="font-size:13px;"><input type="checkbox" id="chk-refresh"> 重新抓取該屆修課計畫表</label>
             <button id="btn-start" style="margin-top: 15px;" onclick="startAudit()">🎉 開始檢核</button>
             <button id="btn-demo" style="margin-top: 8px; background:#6B7280; color:#fff;" onclick="startDemo()">👀 示範模式（虛構資料，免登入）</button>
@@ -286,7 +291,8 @@
                     is_eng: document.getElementById("chk-eng").checked,
                     is_headless: document.getElementById("chk-headless").checked,
                     cohort: cohortVal ? parseInt(cohortVal) : null,
-                    refresh_rules: document.getElementById("chk-refresh").checked
+                    refresh_rules: document.getElementById("chk-refresh").checked,
+                    athlete: document.getElementById("athlete").value === "" ? null : document.getElementById("athlete").value === "1"
                 })
             });
 
@@ -385,6 +391,12 @@
             const must = (gn.must_have || []).length ? `，且畢業前須修畢「${gn.must_have.join('、')}領域課程」1 門` : "";
             const warn = (gn.missing_must || []).length ? `　<b style="color:#B45309">尚缺：${gn.missing_must.join('、')}</b>` : "";
             document.getElementById("ge-note").innerHTML = `💡 <i>通識提醒：共 ${gn.credits} 學分，須跨 ${gn.min_domains} 個(含)以上領域${must}。</i>${warn}`;
+        }
+        const at = data.athlete;
+        if (at && at.enabled) {
+            const ex = at.pe_exempt_credits ? `；體育必修免修，已不列入應修（${at.pe_exempt_courses.join('、')} ${at.pe_exempt_credits} 學分）` : "";
+            document.getElementById("ge-note").innerHTML = `🏅 <i>運動績優生：通識只需修「運動專項訓練」${at.required} 學分（已完成 ${at.train_done}、修習中 ${at.train_curr}），不套用領域數規定${ex}。其他通識學分視為超修，仍列入畢業學分。` +
+                `（依計畫表備註與註課組回覆；若你不是運動績優生，請把「身分」改成一般生。）</i>`;
         }
 
         // Step 1: 精準判斷未通過與通過
