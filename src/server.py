@@ -1,5 +1,12 @@
 import os
 import sys
+
+# 直接執行 `python src/server.py` 時，sys.path[0] 是 src/ 而不是專案根目錄，找不到 `src.core`；補上根目錄
+if not getattr(sys, "frozen", False):
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+
 import webbrowser
 from typing import Optional
 from fastapi import FastAPI, HTTPException
