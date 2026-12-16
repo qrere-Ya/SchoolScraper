@@ -1,0 +1,10 @@
+{
+  "year": 114,
+  "dept": "管理學院 資訊科技與管理學系 學士班",
+  "verified": false,
+  "note": "數值來自 280_A_114_20260714.pdf 的網頁摘要，尚未人工逐項核對",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/474/280_A_114_20260714.pdf",
+  "graduation_total": 128,
+  "req": {"校必": 18, "院必": 21, "系必": 41, "選修": 38, "系選": 22},
+  "ge": {"total": 10, "min_domains": 4, "credits_per_domain": 2, "must_have": ["智慧數位"]}
+}

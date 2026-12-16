@@ -1,17 +1,22 @@
 import os
 import webbrowser
+from typing import Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import uvicorn
 from contextlib import asynccontextmanager
 from src.core.scraper import run_audit
+from src.core import rules as rules_mod
+from src.core.demo_data import build_demo
 
 class AuditRequest(BaseModel):
     student_id: str
     password: str
     is_eng: bool
     is_headless: bool
+    cohort: Optional[int] = None          # 適用學年度（降轉、轉學可手動指定）；空白則由學號推算
+    refresh_rules: bool = False           # 強制重新抓取修課計畫表
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -27,12 +32,30 @@ app = FastAPI(lifespan=lifespan)
 @app.post("/api/audit")
 async def audit_endpoint(req: AuditRequest):
     try:
-        result = await run_audit(req.student_id, req.password, req.is_eng, req.is_headless)
+        result = await run_audit(req.student_id, req.password, req.is_eng, req.is_headless,
+                                 cohort=req.cohort, refresh_rules=req.refresh_rules)
         if result is None:
             raise HTTPException(status_code=401, detail="登入失敗，請檢查學號與密碼")
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/cohorts")
+def cohorts_endpoint(student_id: str = ""):
+    """可選學年度（自動涵蓋到最新一屆）與依學號推算的預設值。"""
+    return {"years": rules_mod.available_years(),
+            "guess": rules_mod.cohort_from_student_id(student_id)}
+
+@app.get("/api/rules/{year}")
+def rules_endpoint(year: int, refresh: bool = False):
+    """查看某屆規則與來源；refresh=true 會重新連線抓取課程計畫表。"""
+    rules, meta = rules_mod.resolve_rules(year, refresh=refresh)
+    return {"rules": rules, "meta": meta}
+
+@app.get("/api/demo")
+def demo_endpoint(cohort: int = 112):
+    """示範模式：用虛構學生資料跑完整分析，不需登入校務系統。"""
+    return build_demo(cohort)
 
 # 修正靜態檔案掛載路徑，指向 src/www
 base_dir = os.path.dirname(os.path.abspath(__file__))

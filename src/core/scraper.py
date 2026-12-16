@@ -5,6 +5,11 @@ import nodriver as uc
 import ddddocr
 from bs4 import BeautifulSoup
 
+from src.core import rules as rules_mod
+
+GE_DOMAINS = ["自然科學", "人文思維", "美學涵養", "公民社會", "全球視野", "智慧數位", "外語學用", "健康促進"]
+
+
 def get_empty_summary():
     return {
         "校必": 0, "通識_自然科學": 0, "通識_人文思維": 0, "通識_美學涵養": 0, "通識_公民社會": 0,
@@ -12,25 +17,28 @@ def get_empty_summary():
         "通識_未分類": 0, "院必": 0, "系必": 0, "選修": 0, "系選": 0, "非系選": 0, "其他": 0
     }
 
-def categorize_credit(summary_dict, c_type, crd, remark, course_code):
+
+def categorize_credit(summary_dict, c_type, crd, remark, course_code, dept_prefixes=("28", "ITM"),
+                      others=None, name=""):
     if "校必" in c_type or c_type == "校": summary_dict["校必"] += crd
     elif "院必" in c_type or c_type == "院": summary_dict["院必"] += crd
     elif "系必" in c_type or "必修" in c_type or c_type == "必": summary_dict["系必"] += crd
     elif "通識" in c_type or c_type == "通":
-        if "自然科學" in remark: summary_dict["通識_自然科學"] += crd
-        elif "人文思維" in remark: summary_dict["通識_人文思維"] += crd
-        elif "美學涵養" in remark: summary_dict["通識_美學涵養"] += crd
-        elif "公民社會" in remark: summary_dict["通識_公民社會"] += crd
-        elif "全球視野" in remark: summary_dict["通識_全球視野"] += crd
-        elif "智慧數位" in remark: summary_dict["通識_智慧數位"] += crd
-        elif "外語學用" in remark: summary_dict["通識_外語學用"] += crd
-        elif "健康促進" in remark: summary_dict["通識_健康促進"] += crd
-        else: summary_dict["通識_未分類"] += crd
+        for d in GE_DOMAINS:
+            if d in remark:
+                summary_dict[f"通識_{d}"] += crd
+                break
+        else:
+            summary_dict["通識_未分類"] += crd
     elif "選修" in c_type or c_type == "選":
         summary_dict["選修"] += crd
-        if course_code.startswith("28") or course_code.startswith("ITM"): summary_dict["系選"] += crd
+        if course_code.startswith(tuple(dept_prefixes)): summary_dict["系選"] += crd
         else: summary_dict["非系選"] += crd
-    else: summary_dict["其他"] += crd
+    else:
+        summary_dict["其他"] += crd
+        if others is not None:
+            others.append(f"{name or course_code} ({c_type or '無選別'}) {crd}學分")
+
 
 def check_passing_grade(grade_str):
     valid_text = ["抵免", "通過", "及格", "抵", "免修", "免"]
@@ -38,13 +46,55 @@ def check_passing_grade(grade_str):
     if any(text in grade_str for text in valid_text): return True
     return False
 
-def analyze_html(html_sd, html_sc):
+
+def stage_labels(current, cohort, years):
+    """依「目前學期」動態產生三個階段的標籤，不再寫死學期。"""
+    remain = rules_mod.remaining_semesters(current, cohort, years)
+    prev = rules_mod.sem_add(current, -1)
+    if not remain:
+        futu = "無剩餘學期（已達標準修業年限）"
+    elif len(remain) == 1:
+        futu = f"尚待修習({rules_mod.sem_str(remain[0])})"
+    elif len(remain) == 2:
+        futu = f"尚待修習({rules_mod.sem_str(remain[0])}及{rules_mod.sem_str(remain[1])})"
+    else:
+        futu = f"尚待修習({rules_mod.sem_str(remain[0])}至{rules_mod.sem_str(remain[-1])})"
+    return {
+        "done": f"已完成({rules_mod.sem_str(prev)}前)",
+        "curr": f"修習中({rules_mod.sem_str(current)})",
+        "futu": futu,
+    }, remain
+
+
+def evaluate(futu_credits, has_missing, remain, last, capacity):
+    """畢業情況評估。每學期可修學分與暑修上限來自規則檔，不再寫死 45/54。"""
+    cap = len(remain) * capacity["per_semester"]
+    summer = capacity["summer"]
+    last_s = rules_mod.sem_str(last)
+    if futu_credits == 0 and not has_missing:
+        return {"code": "done", "text": "✅ 條件已完全滿足"}
+    if futu_credits <= cap:
+        return {"code": "ok", "text": f"✅ 預計 {last_s} 學期結束前可修完總畢業學分數"}
+    if futu_credits <= cap + summer:
+        return {"code": "summer", "text": f"⚡ 預計 {last_s} 學期後暑修可畢業"}
+    return {"code": "delay", "text": "❌ 延修"}
+
+
+def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None):
+    if rules is None:
+        rules, rules_meta = rules_mod.resolve_rules(None, allow_network=False)
+    cohort = rules["year"]
+    years = rules.get("years_to_graduate", 4)
+    prefixes = rules.get("dept_course_prefixes", ["28", "ITM"])
+    ge = rules["ge"]
+
     req = get_empty_summary()
-    req.update({"校必": 18, "通識_未分類": 10, "院必": 21, "系必": 41, "選修": 38, "系選": 15})
+    req.update({k: rules["req"][k] for k in ("校必", "院必", "系必", "選修", "系選")})
+    req["通識_未分類"] = ge["total"]
     data = {
         "step1": {"cht": "未取得", "eng": "未取得", "phy": "未取得", "dep": "未取得"},
         "req": req, "done": get_empty_summary(), "curr": get_empty_summary(), "futu": get_empty_summary(),
-        "failed_courses": [], "missing_courses": []
+        "failed_courses": [], "missing_courses": [], "other_courses": [],
     }
 
     current_codes, current_names = set(), set()
@@ -59,52 +109,63 @@ def analyze_html(html_sd, html_sc):
                 code_raw, name_raw = cols[2].text.strip(), cols[3].text.strip().replace("Ｏ", "").strip()
                 current_codes.add(code_raw); current_names.add(name_raw)
                 crd = int(crd_str) if crd_str.isdigit() else 0
-                categorize_credit(data["curr"], c_type, crd, remark, code_raw)
+                categorize_credit(data["curr"], c_type, crd, remark, code_raw, prefixes,
+                                  data["other_courses"], name_raw)
 
-    if not html_sd: return data
-    soup_sd = BeautifulSoup(html_sd, "lxml")
+    sems_seen = []
+    if html_sd:
+        soup_sd = BeautifulSoup(html_sd, "lxml")
 
-    threshold_table = soup_sd.find("table", id="ContentPlaceHolder1_ContentPlaceHolder1_GridView3")
-    if threshold_table:
-        rows = threshold_table.find_all("tr")
-        if len(rows) >= 2:
-            statuses = [td.text.strip() for td in rows[1].find_all("td")]
-            if len(statuses) >= 4: data["step1"] = {"dep": statuses[0], "phy": statuses[1], "cht": statuses[2], "eng": statuses[3]}
+        threshold_table = soup_sd.find("table", id="ContentPlaceHolder1_ContentPlaceHolder1_GridView3")
+        if threshold_table:
+            rows = threshold_table.find_all("tr")
+            if len(rows) >= 2:
+                statuses = [td.text.strip() for td in rows[1].find_all("td")]
+                if len(statuses) >= 4: data["step1"] = {"dep": statuses[0], "phy": statuses[1], "cht": statuses[2], "eng": statuses[3]}
 
-    passed_codes, passed_names = set(), set()
-    course_table = soup_sd.find("table", id="ContentPlaceHolder1_ContentPlaceHolder1_GridView1")
-    if course_table:
-        for row in course_table.find_all("tr")[1:]:
-            cols = row.find_all("td")
-            if len(cols) < 14: continue
-            grade_str, crd_str = cols[-3].text.strip(), cols[-5].text.strip()
-            code, name = cols[-7].text.strip(), cols[-6].text.strip()
-            if crd_str.isdigit() and check_passing_grade(grade_str):
-                passed_codes.add(code); passed_names.add(name)
+        passed_codes, passed_names = set(), set()
+        course_table = soup_sd.find("table", id="ContentPlaceHolder1_ContentPlaceHolder1_GridView1")
+        if course_table:
+            for row in course_table.find_all("tr")[1:]:
+                cols = row.find_all("td")
+                if len(cols) < 14: continue
+                grade_str, crd_str = cols[-3].text.strip(), cols[-5].text.strip()
+                code, name = cols[-7].text.strip(), cols[-6].text.strip()
+                if crd_str.isdigit() and check_passing_grade(grade_str):
+                    passed_codes.add(code); passed_names.add(name)
 
-    if course_table:
-        seen = set()
-        for row in course_table.find_all("tr")[1:]:
-            cols = row.find_all("td")
-            if len(cols) < 14: continue
-            grade_str, crd_str = cols[-3].text.strip(), cols[-5].text.strip()
-            sem, code, name, c_type, remark = cols[-8].text.strip(), cols[-7].text.strip(), cols[-6].text.strip(), cols[-4].text.strip(), cols[-1].text.strip()
-            req_type = cols[-10].text.strip()
-            req_name = cols[4].text.strip() if cols[4].text.strip() else name
+            seen = set()
+            for row in course_table.find_all("tr")[1:]:
+                cols = row.find_all("td")
+                if len(cols) < 14: continue
+                grade_str, crd_str = cols[-3].text.strip(), cols[-5].text.strip()
+                sem, code, name, c_type, remark = cols[-8].text.strip(), cols[-7].text.strip(), cols[-6].text.strip(), cols[-4].text.strip(), cols[-1].text.strip()
+                req_type = cols[-10].text.strip()
+                req_name = cols[4].text.strip() if cols[4].text.strip() else name
 
-            if crd_str.isdigit() and (code not in current_codes and name not in current_names):
-                if grade_str.isdigit() and int(grade_str) < 60: data["failed_courses"].append(f"[{sem}] {name} ({c_type}) - {grade_str}分")
-                elif any(x in grade_str for x in ["停修", "未通過"]): data["failed_courses"].append(f"[{sem}] {name} ({c_type}) - {grade_str}")
+                if grade_str and (ps := rules_mod.parse_sem(sem)): sems_seen.append(ps)
 
-            if any(x in req_type for x in ["2-校必", "3-院必", "4-系必"]):
-                if code not in passed_codes and name not in passed_names and code not in current_codes and name not in current_names:
-                    if req_name and req_name != "&nbsp;" and len(req_name.strip()) > 1:
-                        data["missing_courses"].append((req_name, req_type.replace('2-', '').replace('3-', '').replace('4-', '')))
+                if crd_str.isdigit() and (code not in current_codes and name not in current_names):
+                    if grade_str.isdigit() and int(grade_str) < 60: data["failed_courses"].append(f"[{sem}] {name} ({c_type}) - {grade_str}分")
+                    elif any(x in grade_str for x in ["停修", "未通過"]): data["failed_courses"].append(f"[{sem}] {name} ({c_type}) - {grade_str}")
 
-            if crd_str.isdigit() and check_passing_grade(grade_str):
-                if f"{sem}_{code}" in seen: continue
-                seen.add(f"{sem}_{code}")
-                categorize_credit(data["done"], c_type, int(crd_str), remark, code)
+                if any(x in req_type for x in ["2-校必", "3-院必", "4-系必"]):
+                    if code not in passed_codes and name not in passed_names and code not in current_codes and name not in current_names:
+                        if req_name and req_name != "&nbsp;" and len(req_name.strip()) > 1:
+                            data["missing_courses"].append((req_name, req_type.replace('2-', '').replace('3-', '').replace('4-', '')))
+
+                if crd_str.isdigit() and check_passing_grade(grade_str):
+                    if f"{sem}_{code}" in seen: continue
+                    seen.add(f"{sem}_{code}")
+                    categorize_credit(data["done"], c_type, int(crd_str), remark, code, prefixes,
+                                      data["other_courses"], name)
+
+    # 目前學期：以日期推算；若成績單已出現更晚的學期，則以其下一學期為準（降轉、延修也適用）
+    if current_sem is None:
+        current_sem = rules_mod.date_semester()
+        if sems_seen and max(sems_seen) >= current_sem:
+            current_sem = rules_mod.sem_add(max(sems_seen), 1)
+    labels, remain = stage_labels(current_sem, cohort, years)
 
     for cat in ["校必", "院必", "系必"]:
         data["futu"][cat] = max(0, data["req"][cat] - data["done"][cat] - data["curr"][cat])
@@ -112,25 +173,58 @@ def analyze_html(html_sd, html_sc):
     domains_done = set(k.replace("通識_", "") for k, v in data["done"].items() if k.startswith("通識_") and v > 0 and k != "通識_未分類")
     domains_curr = set(k.replace("通識_", "") for k, v in data["curr"].items() if k.startswith("通識_") and v > 0 and k != "通識_未分類")
     all_domains = domains_done.union(domains_curr)
-    missing_domains_count = max(0, 4 - len(all_domains))
+    missing_domains_count = max(0, ge["min_domains"] - len(all_domains))
+    missing_must = [d for d in ge.get("must_have", []) if d not in all_domains]
+    # 必修領域（智慧數位）尚未修習時，至少還要再修一個領域
+    needed_domains = max(missing_domains_count, 1 if missing_must else 0)
 
     gen_done = sum(v for k, v in data["done"].items() if k.startswith("通識_"))
     gen_curr = sum(v for k, v in data["curr"].items() if k.startswith("通識_"))
-    ge_credit_deficit = max(0, data["req"]["通識_未分類"] - gen_done - gen_curr)
+    ge_credit_deficit = max(0, ge["total"] - gen_done - gen_curr)
 
-    data["futu"]["通識_未分類"] = max(ge_credit_deficit, missing_domains_count * 2)
+    data["futu"]["通識_未分類"] = max(ge_credit_deficit, needed_domains * ge["credits_per_domain"])
     data["futu"]["選修"] = max(0, data["req"]["選修"] - data["done"]["選修"] - data["curr"]["選修"])
     data["futu"]["系選"] = max(0, data["req"]["系選"] - data["done"]["系選"] - data["curr"]["系選"])
     data["missing_courses"] = list(set(data["missing_courses"]))
+    data["other_courses"] = list(dict.fromkeys(data["other_courses"]))
+
+    # 總學分（不含「其他」類，與先前畫面算法一致）；系選已含在選修內不重複加
+    def total_of(stage):
+        return sum(v for k, v in data[stage].items() if k not in ("系選", "非系選", "其他"))
+
+    futu_total = sum(data["futu"][k] for k in ("校必", "院必", "系必", "選修", "通識_未分類"))
+    last = rules_mod.last_semester(cohort, years)
+    evaluation = evaluate(futu_total, bool(data["missing_courses"]), remain, last, rules["capacity"])
+
+    data["labels"] = labels
+    data["ge_notes"] = {"missing_must": missing_must, "min_domains": ge["min_domains"],
+                        "credits": ge["total"], "must_have": ge.get("must_have", [])}
+    data["summary"] = {
+        "total_done_curr": total_of("done") + total_of("curr"),
+        "futu_total": futu_total,
+        "graduation_total": rules["graduation_total"],
+        "other_credits": data["done"]["其他"] + data["curr"]["其他"],
+        "current_sem": rules_mod.sem_str(current_sem),
+        "last_sem": rules_mod.sem_str(last),
+        "remaining_sems": [rules_mod.sem_str(s) for s in remain],
+        "evaluation": evaluation,
+    }
+    data["rules_meta"] = dict(rules_meta or {}, cohort=cohort, dept=rules.get("dept", ""))
     return data
 
-async def run_audit(student_id, password, is_eng, is_headless):
+
+async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False):
     print(f"🚀 [LOG] 開始檢核: {student_id} (Headless: {is_headless})")
 
-    # 使用相對路徑定位到 src/ocr_model
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    model_path = os.path.join(base_dir, "src", "ocr_model", "custom.onnx")
-    charset_path = os.path.join(base_dir, "src", "ocr_model", "charsets.json")
+    # 規則：先確定適用學年度（手動選擇 > 學號推算 > 預設），再載入該屆規則
+    year = cohort or rules_mod.cohort_from_student_id(student_id)
+    rules, rules_meta = rules_mod.resolve_rules(year, refresh=refresh_rules)
+    print(f"📘 [LOG] 適用 {rules['year']} 學年度規則（來源: {rules_meta['source']}）{rules_meta['warning']}")
+
+    # 以 src/ 為基準定位 ocr_model（修正原本多出一層 src/src 的路徑錯誤）
+    src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    model_path = os.path.join(src_dir, "ocr_model", "custom.onnx")
+    charset_path = os.path.join(src_dir, "ocr_model", "charsets.json")
 
     ocr = ddddocr.DdddOcr(det=False, ocr=False, import_onnx_path=model_path, charsets_path=charset_path, show_ad=False)
 
@@ -207,7 +301,7 @@ async def run_audit(student_id, password, is_eng, is_headless):
 
         print("✅ [LOG] 資料擷取完畢！進行學分運算...")
         browser.stop()
-        return analyze_html(html_sd0103, html_sc0106)
+        return analyze_html(html_sd0103, html_sc0106, rules=rules, rules_meta=rules_meta)
 
     except Exception as e:
         print(f"❌ [LOG] 發生嚴重錯誤: {e}")

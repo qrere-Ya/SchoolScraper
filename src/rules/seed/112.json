@@ -1,0 +1,9 @@
+{
+  "year": 112,
+  "dept": "管理學院 資訊科技與管理學系 學士班",
+  "verified": true,
+  "note": "數值沿用原程式寫死的 112 新制標準",
+  "graduation_total": 128,
+  "req": {"校必": 18, "院必": 21, "系必": 41, "選修": 38, "系選": 15},
+  "ge": {"total": 10, "min_domains": 4, "credits_per_domain": 2, "must_have": ["智慧數位"]}
+}
