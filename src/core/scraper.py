@@ -277,12 +277,17 @@ def progress(msg):
 
 
 def classify_login_failure(html):
-    """依登入頁上的錯誤訊息判斷失敗原因：'captcha'（驗證碼錯）、'credential'（帳號或密碼錯）、'unknown'。"""
+    """依登入頁上的錯誤訊息判斷失敗原因：'captcha'（驗證碼錯）、'credential'（帳號或密碼錯）、'unknown'。
+    注意登入頁本身就有「驗證碼 Verification code」「密碼 Password」欄位標籤，所以只比對完整的錯誤句子。
+    學校實際訊息：「登入帳號或密碼錯誤！」「※驗證碼輸入錯誤，請重新輸入！ Verification code incorrect.」"""
     text = BeautifulSoup(html or "", "lxml").get_text(" ", strip=True)
-    if "驗證碼" in text and any(k in text for k in ("錯誤", "不正確", "不符", "有誤", "請輸入")):
-        return "captcha"
-    if any(k in text for k in ("密碼錯誤", "密碼不正確", "密碼有誤", "帳號或密碼", "帳號密碼", "查無此帳號", "帳號不存在", "帳號錯誤")):
+    flat = text.replace(" ", "").lower()
+    # 帳密錯誤優先判斷（避免被標籤上的「驗證碼」字樣誤導成驗證碼錯誤，導致帳密錯還一直重試）
+    if any(k in flat for k in ("帳號或密碼錯誤", "密碼錯誤", "密碼不正確", "密碼有誤", "查無此帳號", "帳號不存在", "帳號錯誤",
+                               "invaliduserid", "incorrectpassword", "wrongpassword")):
         return "credential"
+    if any(k in flat for k in ("驗證碼輸入錯誤", "驗證碼錯誤", "驗證碼不正確", "驗證碼有誤", "verificationcodeincorrect")):
+        return "captcha"
     return "unknown"
 
 

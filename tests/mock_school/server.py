@@ -12,7 +12,7 @@ NAV = ('<nav><div>logo</div><div><ul>'
        '<a href="/STU1/STU1/SD0103.aspx">SD0103</a><a href="/STU1/STU1/SC0106.aspx">SC0106</a></div>')
 
 LOGIN = ('<html><body><form method="post" action="/STU1/Login.aspx"><div>a</div><div>b</div><div><div><font>'
-         '<div>標題</div>'
+         '<div>標題</div><label>帳號 User ID</label><label>密碼 Password</label><label>驗證碼 Verification code</label>'
          '<input type="text" name="u"><input type="password" name="p">'
          '<div><a href="#"><img src="/captcha.png" width="120" height="40"></a><input type="text" name="c"></div>'
          '<input type="submit" value="登入">'
@@ -81,10 +81,10 @@ def make_handler(sd_rows, sc_courses, state):
             n = int(self.headers.get("Content-Length", 0)); self.rfile.read(n)
             state["posts"] = state.get("posts", 0) + 1
             if state.get("bad_password"):
-                state["message"] = "帳號或密碼錯誤"
+                state["message"] = "登入帳號或密碼錯誤！"
                 self.send_response(302); self.send_header("Location", "/STU1/Login.aspx"); self.end_headers(); return
             if state.get("captcha_fails", 0) > 0:
-                state["captcha_fails"] -= 1; state["message"] = "驗證碼錯誤"
+                state["captcha_fails"] -= 1; state["message"] = "※驗證碼輸入錯誤，請重新輸入！ Verification code incorrect."
                 self.send_response(302); self.send_header("Location", "/STU1/Login.aspx"); self.end_headers(); return
             state["message"] = "標題"
             self.send_response(302); self.send_header("Location", "/STU1/Main.aspx"); self.end_headers()
