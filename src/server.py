@@ -7,6 +7,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import uvicorn
 from contextlib import asynccontextmanager
+# Windows 主控台預設編碼（cp1252／cp950）印不出 🚀 等符號，會讓伺服器啟動失敗；一律改用 UTF-8
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # 沒有主控台（stream 為 None）或不支援 reconfigure
+        pass
+
 from src.core.scraper import run_audit
 from src.core import rules as rules_mod
 from src.core.demo_data import build_demo
