@@ -1,4 +1,5 @@
 import os
+import sys
 import webbrowser
 from typing import Optional
 from fastapi import FastAPI, HTTPException
@@ -58,7 +59,11 @@ def demo_endpoint(cohort: int = 112):
     return build_demo(cohort)
 
 # 修正靜態檔案掛載路徑，指向 src/www
-base_dir = os.path.dirname(os.path.abspath(__file__))
+# 打包成單一 EXE 時，入口腳本的 __file__ 在解壓資料夾的最上層（沒有 src/），所以改用 sys._MEIPASS/src
+if getattr(sys, "frozen", False):
+    base_dir = os.path.join(sys._MEIPASS, "src")
+else:
+    base_dir = os.path.dirname(os.path.abspath(__file__))
 static_dir = os.path.join(base_dir, "www")
 app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
 

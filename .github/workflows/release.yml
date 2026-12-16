@@ -49,17 +49,23 @@ jobs:
       - name: Smoke test the EXE
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\SchoolScraper.exe" -PassThru
+          $p = Start-Process -FilePath "dist\SchoolScraper.exe" -PassThru `
+            -RedirectStandardOutput exe.out.txt -RedirectStandardError exe.err.txt
           $ok = $false
-          for ($i = 0; $i -lt 60; $i++) {
+          for ($i = 0; $i -lt 45; $i++) {
             Start-Sleep -Seconds 2
             try {
               $r = Invoke-RestMethod "http://127.0.0.1:16888/api/rules/112"
               if ($r.rules.year -eq 112) { $ok = $true; break }
             } catch {}
+            if ($p.HasExited) { break }
           }
+          $exited = $p.HasExited
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-          if (-not $ok) { throw "EXE did not serve /api/rules/112 within 120 seconds" }
+          if (-not $ok) {
+            $log = ((Get-Content exe.err.txt -Tail 15 -ErrorAction SilentlyContinue) + (Get-Content exe.out.txt -Tail 5 -ErrorAction SilentlyContinue)) -join " | "
+            throw "EXE smoke test failed (exited=$exited): $log"
+          }
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
