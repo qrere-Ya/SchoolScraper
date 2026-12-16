@@ -281,7 +281,12 @@
                 })
             });
 
-            if (!response.ok) throw new Error("伺服器回應錯誤");
+            if (!response.ok) {
+                // 把後端回報的具體原因顯示出來（登入失敗、瀏覽器啟動失敗、解析錯誤等），不要只說「伺服器回應錯誤」
+                let detail = "";
+                try { const j = await response.json(); detail = j.detail || j.error || ""; } catch (e) {}
+                throw new Error("伺服器回應錯誤 (HTTP " + response.status + ")" + (detail ? "：" + detail : ""));
+            }
 
             const data = await response.json();
             if (data.error) throw new Error(data.error);

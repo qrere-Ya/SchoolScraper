@@ -45,8 +45,12 @@ async def audit_endpoint(req: AuditRequest):
         if result is None:
             raise HTTPException(status_code=401, detail="登入失敗，請檢查學號與密碼")
         return result
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        import traceback
+        traceback.print_exc()   # 完整錯誤印在黑色主控台視窗，方便回報
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}")
 
 @app.get("/api/cohorts")
 def cohorts_endpoint(student_id: str = ""):
