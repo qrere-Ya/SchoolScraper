@@ -76,6 +76,7 @@
             </div>
         </div>
 
+        <div id="browser-banner" class="qgroup" style="display:none; font-size:13px; line-height:1.6; border-color:#FCA5A5;"></div>
         <div id="rules-banner" class="qgroup" style="display:none; font-size:13px; line-height:1.6;"></div>
 
         <div class="qgroup">
@@ -238,7 +239,7 @@
 
 <script>
     window.addEventListener("DOMContentLoaded", () => {
-        loadCohorts();
+        loadCohorts(); checkBrowser();
         document.getElementById("uid").addEventListener("blur", loadCohorts);
     });
 
@@ -300,6 +301,29 @@
             document.getElementById("btn-start").disabled = false;
             document.getElementById("btn-start").innerText = "🎉 開始檢核";
         }
+    }
+
+    async function checkBrowser() {
+        const box = document.getElementById("browser-banner");
+        try {
+            const j = await (await fetch('/api/browser')).json();
+            if (j.found) { box.style.display = "none"; return; }
+            box.style.display = "block";
+            box.innerHTML = "⚠️ <b>這台電腦找不到 Chrome 或 Edge 瀏覽器</b>，檢核需要它來登入校務系統。 " +
+                (j.can_install ? '<button id="btn-install" onclick="installChrome()" style="margin-left:6px;">⬇️ 一鍵安裝 Chrome</button>（會跳出「是否允許變更」，請按「是」）'
+                               : `請先<a href="${j.download_url}" target="_blank">下載安裝 Chrome</a>，裝好後重新整理此頁。`);
+        } catch (e) { /* 取不到就不顯示 */ }
+    }
+
+    async function installChrome() {
+        const btn = document.getElementById("btn-install");
+        btn.disabled = true; btn.innerText = "⏳ 安裝中，請稍候…";
+        logMsg("⬇️ 正在用 winget 安裝 Chrome，請在跳出的視窗按「是」…");
+        try {
+            const j = await (await fetch('/api/browser/install', {method: 'POST'})).json();
+            logMsg((j.ok ? "✅ " : "❌ ") + j.message);
+        } catch (e) { logMsg("❌ 安裝失敗: " + e.message); }
+        checkBrowser();
     }
 
     async function loadCohorts() {

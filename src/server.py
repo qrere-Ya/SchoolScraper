@@ -21,7 +21,8 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:  # 沒有主控台（stream 為 None）或不支援 reconfigure
         pass
 
-from src.core.scraper import run_audit
+from src.core.scraper import run_audit, BrowserNotFound
+from src.core import browser_finder
 from src.core import rules as rules_mod
 from src.core.demo_data import build_demo
 
@@ -54,10 +55,24 @@ async def audit_endpoint(req: AuditRequest):
         return result
     except HTTPException:
         raise
+    except BrowserNotFound as e:
+        raise HTTPException(status_code=412, detail=str(e))
     except Exception as e:
         import traceback
         traceback.print_exc()   # 完整錯誤印在黑色主控台視窗，方便回報
         raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}")
+
+@app.get("/api/browser")
+def browser_endpoint():
+    """本機有沒有可用的 Chrome／Edge。"""
+    return browser_finder.browser_status()
+
+@app.post("/api/browser/install")
+async def browser_install_endpoint():
+    """使用者按下「安裝 Chrome」才會呼叫：用 winget 安裝，Windows 會跳出系統管理員確認。"""
+    import asyncio
+    ok, msg = await asyncio.to_thread(browser_finder.install_chrome)
+    return {"ok": ok, "message": msg, **browser_finder.browser_status()}
 
 @app.get("/api/cohorts")
 def cohorts_endpoint(student_id: str = ""):

@@ -4,6 +4,7 @@ import tempfile
 from bs4 import BeautifulSoup
 
 from src.core import rules as rules_mod
+from src.core.browser_finder import find_browser
 
 # 學校「修課規劃表」的計畫選別欄（例如「3-院必」）。校必／院必／系必的已修學分以這欄為準，
 # 而不是每門課當時登記的選別，兩者不一致時（改制、抵免、跨系認列）才不會歸錯類。
@@ -258,6 +259,10 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
 SCHOOL_BASE_URL = os.environ.get("SCHOOL_BASE_URL", "https://ap.usc.edu.tw").rstrip("/")
 
 
+class BrowserNotFound(RuntimeError):
+    """本機沒有可用的 Chromium 系瀏覽器。"""
+
+
 async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False):
     import nodriver as uc   # 延後匯入：只有真的要登入校務系統時才需要，單元測試不必安裝
     import ddddocr
@@ -275,9 +280,15 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
 
     ocr = ddddocr.DdddOcr(det=False, ocr=False, import_onnx_path=model_path, charsets_path=charset_path, show_ad=False)
 
+    found = find_browser()
+    if not found:
+        raise BrowserNotFound("找不到 Chrome 或 Edge 瀏覽器，請先安裝 Google Chrome（網頁上的「安裝 Chrome」按鈕可自動安裝）")
+    print(f"🌐 [LOG] 使用瀏覽器: {found[0]} ({found[1]})")
+
     b_args = ['--lang=en-US'] if is_eng else ['--lang=zh-TW', '--accept-lang=zh-TW,zh']
     browser = await uc.start(
         headless=is_headless,
+        browser_executable_path=found[1],
         browser_args=[
             '--window-size=1920,1080',
             '--disable-gpu',
