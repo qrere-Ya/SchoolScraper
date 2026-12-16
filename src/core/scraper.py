@@ -254,6 +254,10 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
     return data
 
 
+# 校務系統網址；預設為真實網站，整合測試時用環境變數指向本機的模擬校務系統
+SCHOOL_BASE_URL = os.environ.get("SCHOOL_BASE_URL", "https://ap.usc.edu.tw").rstrip("/")
+
+
 async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False):
     import nodriver as uc   # 延後匯入：只有真的要登入校務系統時才需要，單元測試不必安裝
     import ddddocr
@@ -283,7 +287,7 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
     )
 
     try:
-        page = await browser.get('https://ap.usc.edu.tw/STU1/Login.aspx')
+        page = await browser.get(SCHOOL_BASE_URL + '/STU1/Login.aspx')
         login_success = False
         for attempt in range(3):
             print(f"🔄 [LOG] 嘗試登入 (第 {attempt + 1}/3 次)...")

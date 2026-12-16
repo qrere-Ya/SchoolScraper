@@ -1,0 +1,89 @@
+"""模擬校務系統（只給整合測試用）：頁面結構照真實的 Login.aspx／SD0103／SC0106 做，
+內容用 112 學年度轉學生（含抵免）的真實畫面資料，驗證碼接受任何輸入。"""
+import io
+import random
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+NAV = ('<nav><div>logo</div><div><ul>'
+       '<li><a href="#">學籍</a></li><li><a href="#">課程資訊</a></li>'
+       '<li><a href="#">課程地圖</a></li><li><a href="#">成績資訊</a></li></ul></div></nav>'
+       '<div style="display:none">'
+       '<a href="/STU1/STU1/SD0103.aspx">SD0103</a><a href="/STU1/STU1/SC0106.aspx">SC0106</a></div>')
+
+LOGIN = ('<html><body><form method="post" action="/STU1/Login.aspx"><div>a</div><div>b</div><div><div><font>'
+         '<div>標題</div>'
+         '<input type="text" name="u"><input type="password" name="p">'
+         '<div><a href="#"><img src="/captcha.png" width="120" height="40"></a><input type="text" name="c"></div>'
+         '<input type="submit" value="登入">'
+         '</font></div></div></form></body></html>')
+
+
+def _tr(cells, rowspan_first=None):
+    out = []
+    for i, c in enumerate(cells):
+        attr = f' rowspan="{rowspan_first}"' if (i == 0 and rowspan_first) else ""
+        out.append(f"<td{attr}>{c}</td>")
+    return "<tr>" + "".join(out) + "</tr>"
+
+
+def sd_html(rows):
+    """rows：每列的 <tr>…</tr> 字串（已依真實排法：類別欄跨列合併，只有第一列有類別儲存格）。"""
+    body = "".join(rows)
+    thr = ('<table id="ContentPlaceHolder1_ContentPlaceHolder1_GridView3"><tr><th>a</th></tr>'
+           '<tr><td>通過</td><td>通過</td><td>通過</td><td>通過</td></tr></table>')
+    return (f'<html><body>{NAV}{thr}<table id="ContentPlaceHolder1_ContentPlaceHolder1_GridView1">'
+            f'<tr><th>表頭</th></tr>{body}</table></body></html>')
+
+
+def sc_html(courses):
+    body = "".join(_tr(["", t, code, name, "", crd, "", "", "", "", "", ""]) for t, code, name, crd in courses)
+    return (f'<html><body>{NAV}<table id="ContentPlaceHolder1_ContentPlaceHolder1_GridView1">'
+            f'<tr><th>表頭</th></tr>{body}</table></body></html>')
+
+
+def make_handler(sd_rows, sc_courses):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body, ctype="text/html; charset=utf-8", headers=()):
+            data = body if isinstance(body, bytes) else body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            for k, v in headers:
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            path = self.path.split("?")[0]
+            if path == "/STU1/Login.aspx":
+                self._send(200, LOGIN)
+            elif path == "/captcha.png":
+                from PIL import Image, ImageDraw
+                img = Image.new("RGB", (120, 40), "white")
+                d = ImageDraw.Draw(img)
+                d.text((20, 12), "".join(random.choice("0123456789") for _ in range(4)), fill="black")
+                buf = io.BytesIO(); img.save(buf, "PNG")
+                self._send(200, buf.getvalue(), "image/png")
+            elif path == "/STU1/Main.aspx":
+                self._send(200, f"<html><body>{NAV}<p>首頁</p></body></html>")
+            elif path == "/STU1/STU1/SD0103.aspx":
+                self._send(200, sd_html(sd_rows))
+            elif path == "/STU1/STU1/SC0106.aspx":
+                self._send(200, sc_html(sc_courses))
+            else:
+                self._send(404, "not found")
+
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0)); self.rfile.read(n)
+            self.send_response(302); self.send_header("Location", "/STU1/Main.aspx"); self.end_headers()
+    return H
+
+
+def start(sd_rows, sc_courses, port=0):
+    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(sd_rows, sc_courses))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
