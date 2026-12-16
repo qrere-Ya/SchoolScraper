@@ -5,6 +5,10 @@ from bs4 import BeautifulSoup
 
 from src.core import rules as rules_mod
 
+# 學校「修課規劃表」的計畫選別欄（例如「3-院必」）。校必／院必／系必的已修學分以這欄為準，
+# 而不是每門課當時登記的選別，兩者不一致時（改制、抵免、跨系認列）才不會歸錯類。
+PLAN_CATS = {"2-校必": "校必", "3-院必": "院必", "4-系必": "系必"}
+
 GE_DOMAINS = ["自然科學", "人文思維", "美學涵養", "公民社會", "全球視野", "智慧數位", "外語學用", "健康促進"]
 
 
@@ -111,6 +115,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                 if len(cols) < 12: continue
                 c_type, crd_str, remark = cols[1].text.strip(), cols[5].text.strip(), cols[11].text.strip()
                 code_raw, name_raw = cols[2].text.strip(), cols[3].text.strip().replace("Ｏ", "").strip()
+                if code_raw and code_raw in current_codes: continue  # 同一門課在課表出現多列（多班、重複列）只算一次
                 current_codes.add(code_raw); current_names.add(name_raw)
                 crd = int(crd_str) if crd_str.isdigit() else 0
                 categorize_credit(data["curr"], c_type, crd, remark, code_raw, prefixes,
@@ -138,7 +143,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                 if crd_str.isdigit() and check_passing_grade(grade_str):
                     passed_codes.add(code); passed_names.add(name)
 
-            seen = set()
+            seen, plan_counted = set(), set()
             for row in course_table.find_all("tr")[1:]:
                 cols = row.find_all("td")
                 if len(cols) < 14: continue
@@ -157,6 +162,18 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                     if code not in passed_codes and name not in passed_names and code not in current_codes and name not in current_names:
                         if req_name and req_name != "&nbsp;" and len(req_name.strip()) > 1:
                             data["missing_courses"].append((req_name, req_type.replace('2-', '').replace('3-', '').replace('4-', '')))
+
+                plan_cat = next((v for k, v in PLAN_CATS.items() if k in req_type), None)
+                if plan_cat and check_passing_grade(grade_str):
+                    # 規劃表的必修列：學分取選別欄左邊那格（規劃學分），讀不到才用成績單學分；
+                    # 同一門規劃課程（含重修、重複列）只算一次
+                    key = (req_name or code).strip()
+                    if key in plan_counted: continue
+                    plan_counted.add(key)
+                    plan_crd = cols[-11].text.strip() if len(cols) >= 11 else ""
+                    credit = int(plan_crd) if plan_crd.isdigit() else (int(crd_str) if crd_str.isdigit() else 0)
+                    data["done"][plan_cat] += credit
+                    continue
 
                 if crd_str.isdigit() and check_passing_grade(grade_str):
                     if f"{sem}_{code}" in seen: continue
