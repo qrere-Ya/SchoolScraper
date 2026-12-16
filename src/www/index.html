@@ -268,6 +268,14 @@
         logMsg("🚀 啟動檢核任務，發送請求至本機伺服器...");
 
         const cohortVal = document.getElementById("cohort").value;
+        let progNext = 0;
+        const poll = setInterval(async () => {
+            try {
+                const j = await (await fetch('/api/progress?since=' + progNext)).json();
+                progNext = j.next;
+                j.messages.forEach(m => logMsg(m));
+            } catch (e) {}
+        }, 1000);
         try {
             const response = await fetch('/api/audit', {
                 method: 'POST',
@@ -298,6 +306,7 @@
         } catch (error) {
             logMsg("❌ 發生錯誤: " + error.message);
         } finally {
+            clearInterval(poll);
             document.getElementById("btn-start").disabled = false;
             document.getElementById("btn-start").innerText = "🎉 開始檢核";
         }

@@ -21,7 +21,7 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:  # 沒有主控台（stream 為 None）或不支援 reconfigure
         pass
 
-from src.core.scraper import run_audit, BrowserNotFound
+from src.core.scraper import run_audit, BrowserNotFound, LoginError, PROGRESS
 from src.core import browser_finder
 from src.core import rules as rules_mod
 from src.core.demo_data import build_demo
@@ -55,12 +55,19 @@ async def audit_endpoint(req: AuditRequest):
         return result
     except HTTPException:
         raise
+    except LoginError as e:
+        raise HTTPException(status_code=401, detail=str(e))
     except BrowserNotFound as e:
         raise HTTPException(status_code=412, detail=str(e))
     except Exception as e:
         import traceback
         traceback.print_exc()   # 完整錯誤印在黑色主控台視窗，方便回報
         raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}")
+
+@app.get("/api/progress")
+def progress_endpoint(since: int = 0):
+    """檢核進行中的進度訊息（驗證碼辨識、重試等），網頁每秒輪詢一次。"""
+    return {"messages": PROGRESS[since:], "next": len(PROGRESS)}
 
 @app.get("/api/browser")
 def browser_endpoint():

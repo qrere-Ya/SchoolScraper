@@ -65,3 +65,38 @@ def test_full_flow_against_mock_school():
     assert d["系選"] == 12
     assert result["curr"]["系必"] == 2
     assert result["step1"]["dep"] == "通過"
+
+
+def _run(srv, scraper):
+    scraper.SCHOOL_BASE_URL = f"http://127.0.0.1:{srv.server_address[1]}"
+    return asyncio.run(scraper.run_audit("A112280127", "dummy-password", False, True, cohort=112))
+
+
+def test_captcha_wrong_retries_until_login():
+    """驗證碼連錯 4 次（超過舊版的 3 次上限）仍會持續重試直到登入成功。"""
+    pytest.importorskip("nodriver"); pytest.importorskip("ddddocr")
+    from mock_school.server import start
+    from src.core import scraper
+    srv = start(transfer_student_rows(), [("4-系必", "2841A1", "專題（二）", 2)])
+    srv.state["captcha_fails"] = 4
+    try:
+        result = _run(srv, scraper)
+    finally:
+        srv.shutdown()
+    assert result is not None and srv.state["posts"] == 5
+    assert any("驗證碼錯誤" in m for m in scraper.PROGRESS)
+
+
+def test_wrong_password_stops_immediately():
+    """帳密錯誤只送 1 次就停，不重試（避免帳號被鎖）。"""
+    pytest.importorskip("nodriver"); pytest.importorskip("ddddocr")
+    from mock_school.server import start
+    from src.core import scraper
+    srv = start(transfer_student_rows(), [])
+    srv.state["bad_password"] = True
+    try:
+        with pytest.raises(scraper.LoginError):
+            _run(srv, scraper)
+    finally:
+        srv.shutdown()
+    assert srv.state["posts"] == 1

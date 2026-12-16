@@ -259,6 +259,33 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
 SCHOOL_BASE_URL = os.environ.get("SCHOOL_BASE_URL", "https://ap.usc.edu.tw").rstrip("/")
 
 
+class LoginError(RuntimeError):
+    """登入失敗且不該再重試（帳密錯誤）或已達重試上限。"""
+
+
+# 登入重試：驗證碼辨識不是 100%，錯了就重新辨識；但帳密錯誤絕不重試（避免帳號被鎖）
+MAX_LOGIN_ATTEMPTS = 30      # 驗證碼錯誤時最多重試幾次（防止無限迴圈）
+MAX_UNKNOWN_FAILURES = 5     # 認不出失敗原因時最多重試幾次（可能是帳密錯，保守處理）
+
+# 進度訊息：伺服器把它交給網頁輪詢顯示（單人本機使用，用模組變數即可）
+PROGRESS = []
+
+
+def progress(msg):
+    print(msg)
+    PROGRESS.append(msg)
+
+
+def classify_login_failure(html):
+    """依登入頁上的錯誤訊息判斷失敗原因：'captcha'（驗證碼錯）、'credential'（帳號或密碼錯）、'unknown'。"""
+    text = BeautifulSoup(html or "", "lxml").get_text(" ", strip=True)
+    if "驗證碼" in text and any(k in text for k in ("錯誤", "不正確", "不符", "有誤", "請輸入")):
+        return "captcha"
+    if any(k in text for k in ("密碼錯誤", "密碼不正確", "密碼有誤", "帳號或密碼", "帳號密碼", "查無此帳號", "帳號不存在", "帳號錯誤")):
+        return "credential"
+    return "unknown"
+
+
 class BrowserNotFound(RuntimeError):
     """本機沒有可用的 Chromium 系瀏覽器。"""
 
@@ -266,7 +293,8 @@ class BrowserNotFound(RuntimeError):
 async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False):
     import nodriver as uc   # 延後匯入：只有真的要登入校務系統時才需要，單元測試不必安裝
     import ddddocr
-    print(f"🚀 [LOG] 開始檢核: {student_id} (Headless: {is_headless})")
+    PROGRESS.clear()
+    progress(f"🚀 [LOG] 開始檢核: {student_id} (Headless: {is_headless})")
 
     # 規則：先確定適用學年度（手動選擇 > 學號推算 > 預設），再載入該屆規則
     year = cohort or rules_mod.cohort_from_student_id(student_id)
@@ -300,8 +328,9 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
     try:
         page = await browser.get(SCHOOL_BASE_URL + '/STU1/Login.aspx')
         login_success = False
-        for attempt in range(3):
-            print(f"🔄 [LOG] 嘗試登入 (第 {attempt + 1}/3 次)...")
+        unknown_fails = 0
+        for attempt in range(1, MAX_LOGIN_ATTEMPTS + 1):
+            progress(f"🔄 [LOG] 嘗試登入 (第 {attempt} 次)...")
             await asyncio.sleep(2)
 
             acc_input = await page.select('html > body > form > div:nth-of-type(3) > div > font > input:nth-of-type(1)')
@@ -322,7 +351,7 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
             os.remove(tmp_captcha)
 
             captcha_text = ocr.classification(img_bytes)
-            print(f"🎯 [LOG] AI 辨識驗證碼為: 【 {captcha_text} 】")
+            progress(f"🎯 [LOG] AI 辨識驗證碼為: 【 {captcha_text} 】")
 
             cap_input = await page.select('html > body > form > div:nth-of-type(3) > div > font > div:nth-of-type(2) > input')
             await cap_input.apply('function() { this.value = ""; }')
@@ -332,11 +361,23 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
             await asyncio.sleep(3)
 
             if "Login.aspx" not in page.url: login_success = True; break
-            else: await page.reload()
+
+            kind = classify_login_failure(await page.get_content())
+            if kind == "credential":
+                progress("❌ [LOG] 學校回報帳號或密碼錯誤，已停止重試（避免帳號被鎖）")
+                raise LoginError("學校回報帳號或密碼錯誤，請確認後再試（為避免帳號被鎖，不會自動重試）")
+            if kind == "captcha":
+                progress(f"⚠️ [LOG] 驗證碼錯誤，重新辨識中…（第 {attempt} 次失敗）")
+            else:
+                unknown_fails += 1
+                progress(f"⚠️ [LOG] 登入沒成功（原因不明，第 {unknown_fails}/{MAX_UNKNOWN_FAILURES} 次），重試中…")
+                if unknown_fails >= MAX_UNKNOWN_FAILURES:
+                    raise LoginError("連續登入失敗且原因不明，可能是帳號或密碼錯誤，已停止重試")
+            await page.reload()
 
         if not login_success:
-            print("❌ [LOG] 登入失敗")
-            return None
+            progress("❌ [LOG] 登入失敗")
+            raise LoginError(f"驗證碼連續錯誤 {MAX_LOGIN_ATTEMPTS} 次仍無法登入，請稍後再試")
 
         print("🚀 [LOG] 準備擷取資料...")
         html_sd0103, html_sc0106 = "", ""

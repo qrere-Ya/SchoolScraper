@@ -42,7 +42,7 @@ def sc_html(courses):
             f'<tr><th>表頭</th></tr>{body}</table></body></html>')
 
 
-def make_handler(sd_rows, sc_courses):
+def make_handler(sd_rows, sc_courses, state):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -60,7 +60,7 @@ def make_handler(sd_rows, sc_courses):
         def do_GET(self):
             path = self.path.split("?")[0]
             if path == "/STU1/Login.aspx":
-                self._send(200, LOGIN)
+                self._send(200, LOGIN.replace("標題", state.get("message", "標題")))
             elif path == "/captcha.png":
                 from PIL import Image, ImageDraw
                 img = Image.new("RGB", (120, 40), "white")
@@ -79,11 +79,21 @@ def make_handler(sd_rows, sc_courses):
 
         def do_POST(self):
             n = int(self.headers.get("Content-Length", 0)); self.rfile.read(n)
+            state["posts"] = state.get("posts", 0) + 1
+            if state.get("bad_password"):
+                state["message"] = "帳號或密碼錯誤"
+                self.send_response(302); self.send_header("Location", "/STU1/Login.aspx"); self.end_headers(); return
+            if state.get("captcha_fails", 0) > 0:
+                state["captcha_fails"] -= 1; state["message"] = "驗證碼錯誤"
+                self.send_response(302); self.send_header("Location", "/STU1/Login.aspx"); self.end_headers(); return
+            state["message"] = "標題"
             self.send_response(302); self.send_header("Location", "/STU1/Main.aspx"); self.end_headers()
     return H
 
 
 def start(sd_rows, sc_courses, port=0):
-    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(sd_rows, sc_courses))
+    state = {}
+    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(sd_rows, sc_courses, state))
+    srv.state = state
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
