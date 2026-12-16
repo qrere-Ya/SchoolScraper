@@ -57,6 +57,11 @@ def check_passing_grade(grade_str):
     return False
 
 
+def is_passed(grade_str, status_str=""):
+    """通過 = 成績及格，或「狀態」欄標示抵免／免修（轉學抵免的課成績欄是空的，抵免寫在狀態欄）。"""
+    return check_passing_grade(grade_str) or any(x in status_str for x in ("抵免", "免修"))
+
+
 def stage_labels(current, cohort, years):
     """依「目前學期」動態產生三個階段的標籤，不再寫死學期。"""
     remain = rules_mod.remaining_semesters(current, cohort, years)
@@ -146,16 +151,16 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
             for row in course_table.find_all("tr")[1:]:
                 cols = row.find_all("td")
                 if len(cols) < 14: continue
-                grade_str, crd_str = cols[-3].text.strip(), cols[-5].text.strip()
+                grade_str, crd_str, status_str = cols[-3].text.strip(), cols[-5].text.strip(), cols[-2].text.strip()
                 code, name = cols[-7].text.strip(), cols[-6].text.strip()
-                if crd_str.isdigit() and check_passing_grade(grade_str):
+                if crd_str.isdigit() and is_passed(grade_str, status_str):
                     passed_codes.add(code); passed_names.add(name)
 
             seen, plan_counted = set(), set()
             for row in course_table.find_all("tr")[1:]:
                 cols = row.find_all("td")
                 if len(cols) < 14: continue
-                grade_str, crd_str = cols[-3].text.strip(), cols[-5].text.strip()
+                grade_str, crd_str, status_str = cols[-3].text.strip(), cols[-5].text.strip(), cols[-2].text.strip()
                 sem, code, name, c_type, remark = cols[-8].text.strip(), cols[-7].text.strip(), cols[-6].text.strip(), cols[-4].text.strip(), cols[-1].text.strip()
                 # 成績與課程計畫對照表 (SD0103)：「類別」欄跨列合併，多數列的儲存格比表頭少，
                 # 所以所有欄位都從右邊數：-14 計畫學年期、-13 應修課碼、-12 應修課名、-11 應修學分、
@@ -176,7 +181,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                             data["missing_courses"].append((req_name, req_type.replace('2-', '').replace('3-', '').replace('4-', '')))
 
                 plan_cat = next((v for k, v in PLAN_CATS.items() if k in req_type), None)
-                if plan_cat and check_passing_grade(grade_str):
+                if plan_cat and is_passed(grade_str, status_str):
                     # 規劃表的必修列：學分取選別欄左邊那格（規劃學分），讀不到才用成績單學分；
                     # 同一門規劃課程（含重修、重複列）只算一次
                     key = (plan_period, plan_code, req_name) if (plan_code or plan_name) else ("taken", sem, code)
@@ -188,7 +193,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                     data["done"][plan_cat] += credit
                     continue
 
-                if crd_str.isdigit() and check_passing_grade(grade_str):
+                if crd_str.isdigit() and is_passed(grade_str, status_str):
                     if f"{sem}_{code}" in seen: continue
                     seen.add(f"{sem}_{code}")
                     categorize_credit(data["done"], c_type, int(crd_str), remark, code, prefixes,

@@ -17,13 +17,13 @@ def _row(cells):
 
 
 def plan_row(plan_code, plan_name, plan_crd, req_type, sem="-", code="", name="", crd="", c_type="", grade="",
-             period="1121", first=False):
+             period="1121", first=False, status=""):
     """真實 SD0103 的欄位順序。「類別」欄跨列合併，所以一般列 15 格、整張表第一列 16 格；
     沒修過的列（橘色）只有計畫那幾格加一格「-」。"""
     plan = [period, plan_code, plan_name, plan_crd, req_type]
-    if not code and not grade and sem == "-":
+    if not code and not grade and not status and sem == "-":
         return _row((["歷年成績審核"] if first else []) + [""] + plan + ["-"])
-    taken = ["", sem, code, name, crd, c_type, grade, "", ""]
+    taken = ["", sem, code, name, crd, c_type, grade, status, ""]
     return _row((["歷年成績審核"] if first else []) + [""] + plan + taken)
 
 
@@ -128,3 +128,30 @@ def test_not_taken_rows_are_short_and_ignored():
 def test_first_row_with_extra_category_cell_is_read_the_same():
     rows = [plan_row("2811A1", "經濟學", 2, "3-院必", "112-1", "2811A1", "經濟學", 2, "3-院必", "80", first=True)]
     assert run(rows)["done"]["院必"] == 2
+
+
+def test_transfer_credit_rows_have_no_grade_but_status_is_credited():
+    """回歸（轉學生）：抵免的課成績欄空白，「抵免」寫在狀態欄，仍要算進已修學分。"""
+    rows = [
+        plan_row("2811A1", "經濟學", 2, "3-院必", "114-1", "2811A1", "28-經濟學", 2, "3-院必", "78"),
+        plan_row("2811C1", "商事法", 2, "3-院必", "114-1", "2811C1", "28-商事法", 2, "3-院必", "84"),
+        plan_row("2811B1", "微積分", 3, "3-院必", "112-1", "2811B1", "微積分", 3, "3-院必", "", status="抵免"),
+        plan_row("2811D1", "會計學", 2, "3-院必"),   # 還沒修
+        plan_row("2811E1", "管理學", 3, "3-院必", "114-2", "2811E1", "28-管理學", 3, "3-院必", "82"),
+        plan_row("2841C1", "企業倫理", 2, "3-院必", "114-1", "2841C1", "28-企業倫理", 2, "3-院必", "81"),
+        plan_row("2832F1", "專業英文(一)", 2, "3-院必", "114-2", "2832F1", "28-專業英文(一)", 2, "3-院必", "87"),
+    ]
+    assert run(rows)["done"]["院必"] == 14
+
+
+def test_credited_school_required_rows_without_plan_code():
+    """體育、大學英文、國文等列：計畫課碼是空的、成績空白、狀態抵免。"""
+    rows = [plan_row("", "", 2, "2-校必", "112-1", "9912D1", "大學體育(1)", 2, "2-校必", "", status="抵免", first=True),
+            plan_row("", "", 2, "2-校必", "112-1", "961071", "大學英文(1)", 2, "2-校必", "", status="抵免", period="1121"),
+            plan_row("971011", "國文(1)", 2, "2-校必", "112-1", "971011", "國文(1)", 2, "2-校必", "", status="抵免")]
+    assert run(rows)["done"]["校必"] == 6
+
+
+def test_no_grade_and_no_credit_status_is_not_counted():
+    rows = [plan_row("2811B1", "微積分", 3, "3-院必", "112-1", "2811B1", "微積分", 3, "3-院必", "")]
+    assert run(rows)["done"]["院必"] == 0
