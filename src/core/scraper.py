@@ -1,4 +1,5 @@
 import os
+import re
 import asyncio
 import tempfile
 from bs4 import BeautifulSoup
@@ -63,6 +64,77 @@ def is_passed(grade_str, status_str=""):
     return check_passing_grade(grade_str) or any(x in status_str for x in ("抵免", "免修"))
 
 
+def grade_status(g):
+    """歷年成績欄文字 → 'pass'／'fail'／None（未出成績）。「0 缺曠時數達1/3」這類以 0 分計的也算不及格。"""
+    g = (g or "").strip()
+    if g in ("", "-", "---"):
+        return None
+    if any(x in g for x in ("抵免", "免修", "通過", "及格")) and "不及格" not in g and "未通過" not in g:
+        return "pass"
+    m = re.match(r"^(\d+(?:\.\d+)?)", g)
+    if m:
+        return "pass" if float(m.group(1)) >= 60 else "fail"
+    if any(x in g for x in ("停修", "未通過", "不及格", "缺曠")):
+        return "fail"
+    return None
+
+
+def _norm(name):
+    return re.sub(r"\s+", "", (name or "").replace("（", "(").replace("）", ")"))
+
+
+def parse_history(html):
+    """解析 SD0101 歷年成績查詢：每學年一區塊，列為 [選別, 科目, 上學期學分, 上學期成績, 下學期學分, 下學期成績]。
+    SD0103 計畫表只列「要算分的課」，不及格、停修、缺曠不會出現，所以要靠這頁才看得到完整紀錄。
+    回傳 [{sem, name, type, credit, grade, status}]，依學期排序。"""
+    soup = BeautifulSoup(html or "", "lxml")
+    year, recs = None, []
+    for tr in soup.find_all("tr"):
+        tds = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
+        if not tds:
+            continue
+        m = re.search(r"(\d{2,3})\s*學年", tds[0])
+        if m and len(tds) <= 3:
+            year = int(m.group(1)); continue
+        if year is None or len(tds) != 6:
+            continue
+        typ, name, c1, g1, c2, g2 = tds
+        if not name or name == "科目" or typ == "選別":
+            continue
+        for term, (c, g) in ((1, (c1, g1)), (2, (c2, g2))):
+            st = grade_status(g)
+            if c.isdigit() and st:
+                recs.append({"sem": f"{year}-{term}", "name": name, "type": typ, "credit": int(c),
+                             "grade": g, "status": st})
+    return recs
+
+
+def summarize_failures(recs, current_names=()):
+    """從歷年成績挑出不及格／停修，並標示後來有沒有重修通過（或本學期修習中）。未解決的排在前面。"""
+    cur = {_norm(n) for n in current_names}
+    out = []
+    for r in recs:
+        if r["status"] != "fail":
+            continue
+        later = next((x for x in recs if x["status"] == "pass" and _norm(x["name"]) == _norm(r["name"])
+                      and rules_mod.parse_sem(x["sem"]) and rules_mod.parse_sem(r["sem"])
+                      and rules_mod.parse_sem(x["sem"]) > rules_mod.parse_sem(r["sem"])), None)
+        d = dict(r, resolved=bool(later), resolved_sem=later["sem"] if later else "",
+                 resolved_grade=later["grade"] if later else "", in_progress=_norm(r["name"]) in cur and not later)
+        out.append(d)
+    out.sort(key=lambda d: (d["resolved"] or d["in_progress"], d["sem"]))
+    return out
+
+
+def failure_line(d):
+    base = f"[{d['sem']}] {d['name']} ({d['type']}) {d['credit']}學分 - {d['grade']}"
+    if d["resolved"]:
+        return f"✅ {base}　（已於 {d['resolved_sem']} 重修通過，{d['resolved_grade']} 分）"
+    if d["in_progress"]:
+        return f"🔄 {base}　（本學期重修中）"
+    return f"⚠️ {base}　← 尚未重修及格"
+
+
 def stage_labels(current, cohort, years):
     """依「目前學期」動態產生三個階段的標籤，不再寫死學期。"""
     remain = rules_mod.remaining_semesters(current, cohort, years)
@@ -102,7 +174,7 @@ ATHLETE_KEYWORDS = ("運動專項訓練", "運動代表隊")
 ATHLETE_GE_CREDITS = 8
 
 
-def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None, athlete=None):
+def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None, athlete=None, html_hist=None):
     """athlete：None＝依課程名稱自動偵測（有運動專項訓練／運動代表隊課程就視為運動績優生）、True／False＝手動指定。"""
     if rules is None:
         rules, rules_meta = rules_mod.resolve_rules(None, allow_network=False)
@@ -257,6 +329,15 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
     data["futu"]["通識_未分類"] = max(ge_credit_deficit, needed_domains * ge["credits_per_domain"])
     data["futu"]["選修"] = max(0, data["req"]["選修"] - data["done"]["選修"] - data["curr"]["選修"])
     data["futu"]["系選"] = max(0, data["req"]["系選"] - data["done"]["系選"] - data["curr"]["系選"])
+    # 歷年不及格／停修／缺曠：以 SD0101 歷年成績為準（SD0103 計畫表看不到這些）；讀不到時退回 SD0103 抓到的零星紀錄
+    hist = parse_history(html_hist) if html_hist else []
+    data["history_source"] = "SD0101" if hist else "SD0103"
+    if hist:
+        fails = summarize_failures(hist, current_names)
+        data["failed_detail"] = fails
+        data["failed_courses"] = [failure_line(d) for d in fails]
+    else:
+        data["failed_detail"] = []
     data["missing_courses"] = list(set(data["missing_courses"]))
     data["other_courses"] = list(dict.fromkeys(data["other_courses"]))
 
@@ -276,6 +357,11 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                        "train_courses": train_courses, "health_other": health_other,
                        "pe_exempt_credits": exempt_credits if is_athlete else 0,
                        "pe_exempt_courses": sorted({n for n, _ in pe_exempt.values()}) if is_athlete else []}
+    if is_athlete:
+        unresolved = [d for d in data["failed_detail"] if not d["resolved"] and not d["in_progress"]]
+        data["athlete"]["train_failed"] = [failure_line(d) for d in unresolved if "運動專項訓練" in d["name"]]
+        data["athlete"]["pe_failed"] = [failure_line(d) for d in unresolved if "體育" in d["name"] and "運動專項訓練" not in d["name"]]
+
     data["summary"] = {
         "total_done_curr": total_of("done") + total_of("curr"),
         "futu_total": futu_total,
@@ -331,6 +417,8 @@ async def wait_login_result(page, timeout=8.0, step=0.5):
         except Exception:
             html = ""
         kind = classify_login_failure(html)
+        if kind == "logged_in":
+            return True, "", html
         if kind != "unknown":
             return False, kind, html
         await asyncio.sleep(step); waited += step
@@ -338,11 +426,14 @@ async def wait_login_result(page, timeout=8.0, step=0.5):
 
 
 def classify_login_failure(html):
-    """依登入頁上的錯誤訊息判斷失敗原因：'captcha'（驗證碼錯）、'credential'（帳號或密碼錯）、'unknown'。
+    """依登入頁上的錯誤訊息判斷失敗原因：'logged_in'（已登入）、'captcha'（驗證碼錯）、'credential'（帳號或密碼錯）、'unknown'。
     注意登入頁本身就有「驗證碼 Verification code」「密碼 Password」欄位標籤，所以只比對完整的錯誤句子。
     學校實際訊息：「登入帳號或密碼錯誤！」「※驗證碼輸入錯誤，請重新輸入！ Verification code incorrect.」"""
     text = BeautifulSoup(html or "", "lxml").get_text(" ", strip=True)
     flat = text.replace(" ", "").lower()
+    # 已登入的首頁會顯示「目前使用者：姓名」。實測登入成功後網址仍可能含 Login.aspx，只看網址會把成功誤判成失敗
+    if "目前使用者" in text and "verificationcode" not in flat:
+        return "logged_in"
     # 帳密錯誤優先判斷（避免被標籤上的「驗證碼」字樣誤導成驗證碼錯誤，導致帳密錯還一直重試）
     if any(k in flat for k in ("帳號或密碼錯誤", "密碼錯誤", "密碼不正確", "密碼有誤", "查無此帳號", "帳號不存在", "帳號錯誤",
                                "invaliduserid", "incorrectpassword", "wrongpassword")):
@@ -464,9 +555,27 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
                 await asyncio.sleep(2)
                 html_sc0106 = await page.get_content()
 
+        # 歷年成績查詢 SD0101：計畫表（SD0103）看不到不及格、停修、缺曠，要從這頁補
+        html_sd0101 = ""
+        try:
+            if (menu_grades := await page.select("html > body > nav > div:nth-of-type(2) > ul > li:nth-of-type(4) > a")):
+                await menu_grades.click()
+                await asyncio.sleep(1)
+                if (target_hist := await page.select('a[href="/STU1/STU1/SD0101.aspx"]')):
+                    await target_hist.click()
+                    await asyncio.sleep(2)
+                else:
+                    await page.get(SCHOOL_BASE_URL + "/STU1/STU1/SD0101.aspx")
+                    await asyncio.sleep(2)
+                html_sd0101 = await page.get_content()
+                if not parse_history(html_sd0101):
+                    progress("⚠️ [LOG] 歷年成績頁(SD0101)讀不到課程列，歷年不及格清單可能不完整")
+        except Exception as e:
+            progress(f"⚠️ [LOG] 無法讀取歷年成績(SD0101)：{type(e).__name__}，歷年不及格清單僅依計畫表")
+
         print("✅ [LOG] 資料擷取完畢！進行學分運算...")
         browser.stop()
-        return analyze_html(html_sd0103, html_sc0106, rules=rules, rules_meta=rules_meta, athlete=athlete)
+        return analyze_html(html_sd0103, html_sc0106, rules=rules, rules_meta=rules_meta, athlete=athlete, html_hist=html_sd0101)
 
     except Exception as e:
         print(f"❌ [LOG] 發生嚴重錯誤: {e}")

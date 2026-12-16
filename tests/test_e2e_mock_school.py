@@ -52,7 +52,9 @@ def test_full_flow_against_mock_school():
     from mock_school.server import start
     from src.core import scraper
 
-    srv = start(transfer_student_rows(), [("4-系必", "2841A1", "專題（二）", 2)])
+    from test_history import hist_page
+    hist = hist_page([(112, [("必", "經濟學", "-", "---", "2", "42")]), (113, [("必", "統計學", "3", "58", "-", "---")])])
+    srv = start(transfer_student_rows(), [("4-系必", "2841A1", "專題（二）", 2)], hist_html=hist)
     try:
         scraper.SCHOOL_BASE_URL = f"http://127.0.0.1:{srv.server_address[1]}"
         result = asyncio.run(scraper.run_audit("A112280127", "dummy-password", False, True, cohort=112))
@@ -65,6 +67,10 @@ def test_full_flow_against_mock_school():
     assert d["系選"] == 12
     assert result["curr"]["系必"] == 2
     assert result["step1"]["dep"] == "通過"
+    # 歷年成績（SD0101）：不及格的課出現在清單，且標示尚未重修及格
+    assert result["history_source"] == "SD0101"
+    assert [d["name"] for d in result["failed_detail"]] == ["經濟學", "統計學"] or {d["name"] for d in result["failed_detail"]} == {"經濟學", "統計學"}
+    assert all(not d["resolved"] for d in result["failed_detail"])
 
 
 def _run(srv, scraper):

@@ -9,7 +9,7 @@ NAV = ('<nav><div>logo</div><div><ul>'
        '<li><a href="#">學籍</a></li><li><a href="#">課程資訊</a></li>'
        '<li><a href="#">課程地圖</a></li><li><a href="#">成績資訊</a></li></ul></div></nav>'
        '<div style="display:none">'
-       '<a href="/STU1/STU1/SD0103.aspx">SD0103</a><a href="/STU1/STU1/SC0106.aspx">SC0106</a></div>')
+       '<a href="/STU1/STU1/SD0101.aspx">SD0101</a><a href="/STU1/STU1/SD0103.aspx">SD0103</a><a href="/STU1/STU1/SC0106.aspx">SC0106</a></div>')
 
 LOGIN = ('<html><body><form method="post" action="/STU1/Login.aspx"><div>a</div><div>b</div><div><div><font>'
          '<div>標題</div><label>帳號 User ID</label><label>密碼 Password</label><label>驗證碼 Verification code</label>'
@@ -42,7 +42,7 @@ def sc_html(courses):
             f'<tr><th>表頭</th></tr>{body}</table></body></html>')
 
 
-def make_handler(sd_rows, sc_courses, state):
+def make_handler(sd_rows, sc_courses, state, hist_html=""):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -69,7 +69,9 @@ def make_handler(sd_rows, sc_courses, state):
                 buf = io.BytesIO(); img.save(buf, "PNG")
                 self._send(200, buf.getvalue(), "image/png")
             elif path == "/STU1/Main.aspx":
-                self._send(200, f"<html><body>{NAV}<p>首頁</p></body></html>")
+                self._send(200, f"<html><body>{NAV}<p>教務行政資訊系統 目前使用者： 模擬學生</p></body></html>")
+            elif path == "/STU1/STU1/SD0101.aspx":
+                self._send(200, hist_html or "<html><body>歷年成績</body></html>")
             elif path == "/STU1/STU1/SD0103.aspx":
                 self._send(200, sd_html(sd_rows))
             elif path == "/STU1/STU1/SC0106.aspx":
@@ -91,9 +93,9 @@ def make_handler(sd_rows, sc_courses, state):
     return H
 
 
-def start(sd_rows, sc_courses, port=0):
+def start(sd_rows, sc_courses, port=0, hist_html=""):
     state = {}
-    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(sd_rows, sc_courses, state))
+    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(sd_rows, sc_courses, state, hist_html))
     srv.state = state
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv

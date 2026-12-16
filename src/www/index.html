@@ -398,7 +398,9 @@
             document.getElementById("ge-note").innerHTML = `🏅 <i>運動績優生：通識只需修「運動專項訓練」${at.required} 學分（已完成 ${at.train_done}、修習中 ${at.train_curr}），不套用領域數規定${ex}。其他通識學分視為超修，仍列入畢業學分。` +
                 `（依計畫表備註與註課組回覆；若你不是運動績優生，請把「身分」改成一般生。）</i>` +
                 `<br><span style="font-size:12px">計入專項訓練：${at.train_courses.length ? at.train_courses.join('、') : '無'}` +
-                (at.health_other.length ? `<br>運動與健康促進領域的其他課程（課名不是「運動專項訓練」，未計入這 ${at.required} 學分）：${at.health_other.join('、')}` : '') + `</span>`;
+                (at.health_other.length ? `<br>運動與健康促進領域的其他課程（課名不是「運動專項訓練」，未計入這 ${at.required} 學分）：${at.health_other.join('、')}` : '') + `</span>` +
+                ((at.train_failed || []).length ? `<br><b style="color:#DC2626">⚠️ 運動專項訓練有不及格且尚未重修及格，所以未達 ${at.required} 學分：<br>${at.train_failed.join('<br>')}</b>` : '') +
+                ((at.pe_failed || []).length ? `<br><b style="color:#B45309">⚠️ 體育課有不及格且尚未重修及格（目前依註課組回覆不列入應修，請再向註課組確認這門是否仍須補修）：<br>${at.pe_failed.join('<br>')}</b>` : '');
         }
 
         // Step 1: 精準判斷未通過與通過
