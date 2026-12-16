@@ -82,3 +82,9 @@ def test_course_lists_explain_the_training_count():
     a = d["athlete"]
     assert a["train_done"] == 6 and len(a["train_courses"]) == 3
     assert d["futu"]["通識_未分類"] == 2
+
+
+def test_exempt_courses_listed_not_hidden():
+    d = run(rows())
+    assert d["exempt_courses"] == [{"name": "體育興趣選項", "type": "校必", "credit": 2}]
+    assert run(rows(), athlete=False)["exempt_courses"] == []

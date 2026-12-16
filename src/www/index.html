@@ -504,6 +504,11 @@
         } else {
             missBox.innerHTML = "無";
         }
+        // 運動績優生免修的課不從畫面消失：用灰字列出，方便對照學校頁面與再向註課組確認
+        if (data.exempt_courses && data.exempt_courses.length > 0) {
+            const lines = data.exempt_courses.map(c => `🏅 ${c.name} (${c.type}) ${c.credit}學分 — 運動績優生免修，未列入應修（依註課組回覆；學校計畫表上仍顯示未修）`);
+            missBox.innerHTML = (hasMissingRequired ? missBox.innerHTML + "<br>" : "") + `<span style="color:#9CA3AF">${lines.join("<br>")}</span>`;
+        }
         
         // --- 【全新核心邏輯】：包容大三生的畢業情況評估 ---
         document.getElementById("summary-credits").innerText = totalCurrentCredits > 0 ? totalCurrentCredits : "--";

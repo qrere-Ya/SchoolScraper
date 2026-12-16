@@ -357,6 +357,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                        "train_courses": train_courses, "health_other": health_other,
                        "pe_exempt_credits": exempt_credits if is_athlete else 0,
                        "pe_exempt_courses": sorted({n for n, _ in pe_exempt.values()}) if is_athlete else []}
+    data["exempt_courses"] = [{"name": n, "type": "校必", "credit": c} for n, c in sorted(pe_exempt.values())] if is_athlete else []
     if is_athlete:
         unresolved = [d for d in data["failed_detail"] if not d["resolved"] and not d["in_progress"]]
         data["athlete"]["train_failed"] = [failure_line(d) for d in unresolved if "運動專項訓練" in d["name"]]
