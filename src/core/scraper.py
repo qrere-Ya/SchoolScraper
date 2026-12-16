@@ -64,6 +64,17 @@ def is_passed(grade_str, status_str=""):
     return check_passing_grade(grade_str) or any(x in status_str for x in ("抵免", "免修"))
 
 
+def bucket_of(c_type, crd, remark, code, prefixes):
+    """這門課會被歸到哪一類（校必／院必／系必／通識／系選／選修…），給「修習中課程明細」顯示用。"""
+    tmp = get_empty_summary()
+    categorize_credit(tmp, c_type, 1, remark, code, prefixes)   # 用 1 學分試算，0 學分的課才分得出類別
+    hit = [k for k, v in tmp.items() if v and k not in ("系選", "非系選")]
+    label = hit[0] if hit else "其他"
+    if label.startswith("通識_"): label = "通識"
+    if label == "選修" and tmp["系選"]: label = "系選"
+    return label
+
+
 def grade_status(g):
     """歷年成績欄文字 → 'pass'／'fail'／None（未出成績）。「0 缺曠時數達1/3」這類以 0 分計的也算不及格。"""
     g = (g or "").strip()
@@ -185,6 +196,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
     detected = any(k in (html_sd or "") or k in (html_sc or "") for k in ATHLETE_KEYWORDS)
     is_athlete = detected if athlete is None else bool(athlete)
     train_done = train_curr = 0          # 運動專項訓練已修／修習中學分
+    curr_courses = []                    # 這學期（SC0106）讀到的每一門課，供畫面逐門核對
     train_courses, health_other = [], []  # 計入的專項訓練課程；同領域但課名不是專項訓練的課程（供使用者核對）
     pe_exempt = {}                       # 運動績優生免修的校必體育列：plan key -> (名稱, 學分)
 
@@ -218,6 +230,8 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                 crd = int(crd_str) if crd_str.isdigit() else 0
                 categorize_credit(data["curr"], c_type, crd, remark, code_raw, prefixes,
                                   data["other_courses"], name_raw)
+                curr_courses.append({"name": name_raw, "type": c_type, "credit": crd,
+                                     "bucket": bucket_of(c_type, crd, remark, code_raw, prefixes)})
                 if "運動專項訓練" in name_raw:
                     train_curr += crd; train_courses.append(f"{name_raw} {crd}學分（修習中）")
                 elif "健康促進" in remark and ("通識" in c_type or c_type == "通"):
@@ -357,6 +371,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                        "train_courses": train_courses, "health_other": health_other,
                        "pe_exempt_credits": exempt_credits if is_athlete else 0,
                        "pe_exempt_courses": sorted({n for n, _ in pe_exempt.values()}) if is_athlete else []}
+    data["curr_courses"] = curr_courses
     data["exempt_courses"] = [{"name": n, "type": "校必", "credit": c} for n, c in sorted(pe_exempt.values())] if is_athlete else []
     if is_athlete:
         unresolved = [d for d in data["failed_detail"] if not d["resolved"] and not d["in_progress"]]

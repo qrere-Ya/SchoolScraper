@@ -88,3 +88,13 @@ def test_exempt_courses_listed_not_hidden():
     d = run(rows())
     assert d["exempt_courses"] == [{"name": "體育興趣選項", "type": "校必", "credit": 2}]
     assert run(rows(), athlete=False)["exempt_courses"] == []
+
+
+def test_current_term_courses_listed_with_bucket():
+    sc = [("必", "2841A1", "專題（二）", 2), ("校", "LANG-400", "英外語文畢業能力指標", 0),
+          ("院", "2842D1", "專業英文(二)", 2), ("選", "ITM-41M-01", "資訊管理實習(一)", 3)]
+    d = run(rows(with_train=False), sc=sc, athlete=False)
+    got = {c["name"]: (c["credit"], c["bucket"]) for c in d["curr_courses"]}
+    assert got["專題（二）"] == (2, "系必") and got["英外語文畢業能力指標"] == (0, "校必")
+    assert got["專業英文(二)"] == (2, "院必") and got["資訊管理實習(一)"] == (3, "系選")
+    assert d["curr"]["校必"] == 0 and d["curr"]["院必"] == 2

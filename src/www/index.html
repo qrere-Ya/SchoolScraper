@@ -182,6 +182,7 @@
             </div>
         </div>
 
+        <div id="curr-box" class="qgroup" style="display:none; font-size:13px; line-height:1.7;"></div>
         <div id="other-box" class="qgroup" style="display:none; font-size:12px;">
             <div class="qgroup-title">ℹ️ 未歸入必修／選修／通識的學分（抵免、認列等，請自行核對）</div>
             <div id="list-other"></div>
@@ -486,6 +487,16 @@
             failBox.innerHTML = data.failed_courses.join("<br>");
         } else {
             failBox.innerHTML = "無";
+        }
+
+        const cc = data.curr_courses || [];
+        const ccBox = document.getElementById("curr-box");
+        if (ccBox) {
+            const tot = cc.reduce((a, c) => a + c.credit, 0);
+            ccBox.style.display = "block";
+            ccBox.innerHTML = `<b>📖 本學期修習中課程（從學校課表 SC0106 讀到的原始資料，共 ${cc.length} 門、${tot} 學分）</b><br>` +
+                (cc.length ? cc.map(c => `${c.name}　選別「${c.type}」${c.credit} 學分　→ 歸入 ${c.bucket}`).join("<br>")
+                           : "沒有讀到任何課程（課表頁可能沒載入，請重跑一次；若仍是 0 請回報）");
         }
 
         const otherBox = document.getElementById("other-box");
