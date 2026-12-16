@@ -12,6 +12,14 @@ PLAN_CATS = {"2-校必": "校必", "3-院必": "院必", "4-系必": "系必"}
 GE_DOMAINS = ["自然科學", "人文思維", "美學涵養", "公民社會", "全球視野", "智慧數位", "外語學用", "健康促進"]
 
 
+def cell(cols, i):
+    """取第 i 欄文字（支援負數），欄位不夠時回傳空字串。"""
+    try:
+        return cols[i].text.strip()
+    except IndexError:
+        return ""
+
+
 def get_empty_summary():
     return {
         "校必": 0, "通識_自然科學": 0, "通識_人文思維": 0, "通識_美學涵養": 0, "通識_公民社會": 0,
@@ -149,8 +157,12 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                 if len(cols) < 14: continue
                 grade_str, crd_str = cols[-3].text.strip(), cols[-5].text.strip()
                 sem, code, name, c_type, remark = cols[-8].text.strip(), cols[-7].text.strip(), cols[-6].text.strip(), cols[-4].text.strip(), cols[-1].text.strip()
-                req_type = cols[-10].text.strip()
-                req_name = cols[4].text.strip() if cols[4].text.strip() else name
+                # 成績與課程計畫對照表 (SD0103)：「類別」欄跨列合併，多數列的儲存格比表頭少，
+                # 所以所有欄位都從右邊數：-14 計畫學年期、-13 應修課碼、-12 應修課名、-11 應修學分、
+                # -10 應修選別（例如 3-院必）、-9 空白分隔、-8 已修學年期 … -1 備註；-15 是領域名稱。
+                req_type = cell(cols, -10)
+                plan_period, plan_code, plan_name = cell(cols, -14), cell(cols, -13), cell(cols, -12)
+                req_name = plan_name or cell(cols, -15) or name   # 體育、大學英文等的名稱寫在「領域名稱」欄
 
                 if grade_str and (ps := rules_mod.parse_sem(sem)): sems_seen.append(ps)
 
@@ -167,10 +179,11 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                 if plan_cat and check_passing_grade(grade_str):
                     # 規劃表的必修列：學分取選別欄左邊那格（規劃學分），讀不到才用成績單學分；
                     # 同一門規劃課程（含重修、重複列）只算一次
-                    key = (req_name or code).strip()
+                    key = (plan_period, plan_code, req_name) if (plan_code or plan_name) else ("taken", sem, code)
+                    seen.add(f"{sem}_{code}")   # 同一門課又出現在深化學程、微學程等區塊時，不能再被一般規則重複計入
                     if key in plan_counted: continue
                     plan_counted.add(key)
-                    plan_crd = cols[-11].text.strip() if len(cols) >= 11 else ""
+                    plan_crd = cell(cols, -11)
                     credit = int(plan_crd) if plan_crd.isdigit() else (int(crd_str) if crd_str.isdigit() else 0)
                     data["done"][plan_cat] += credit
                     continue

@@ -11,9 +11,10 @@ def _row(cells):
 
 
 def _sd_row(req_name, req_type, sem, code, name, crd, c_type, grade, remark=""):
-    # 欄位順序對應 scraper 讀取方式：cols[4]=應修名稱、[-10]=計畫選別、[-8]=學期、[-7]=課碼、
-    # [-6]=課名、[-5]=學分、[-4]=選別、[-3]=成績、[-1]=備註
-    return _row(["", "", "", "", req_name, req_type, "", sem, code, name, crd, c_type, grade, "", remark])
+    # 欄位順序與真實 SD0103 一致（類別欄跨列合併，所以一般列為 15 格）：
+    # 領域名稱、計畫學年期、應修課碼、應修課名、應修學分、應修選別、(空白)、
+    # 已修學年期、已修課碼、已修課名、學分、已修選別、成績、狀態、備註
+    return _row(["", "", code, req_name, crd, req_type, "", sem, code, name, crd, c_type, grade, "", remark])
 
 
 def _sc_row(c_type, code, name, crd, remark=""):
