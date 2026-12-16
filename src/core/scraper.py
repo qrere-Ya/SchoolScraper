@@ -113,6 +113,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
     detected = any(k in (html_sd or "") or k in (html_sc or "") for k in ATHLETE_KEYWORDS)
     is_athlete = detected if athlete is None else bool(athlete)
     train_done = train_curr = 0          # 運動專項訓練已修／修習中學分
+    train_courses, health_other = [], []  # 計入的專項訓練課程；同領域但課名不是專項訓練的課程（供使用者核對）
     pe_exempt = {}                       # 運動績優生免修的校必體育列：plan key -> (名稱, 學分)
 
     req = get_empty_summary()
@@ -145,7 +146,10 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                 crd = int(crd_str) if crd_str.isdigit() else 0
                 categorize_credit(data["curr"], c_type, crd, remark, code_raw, prefixes,
                                   data["other_courses"], name_raw)
-                if "運動專項訓練" in name_raw: train_curr += crd
+                if "運動專項訓練" in name_raw:
+                    train_curr += crd; train_courses.append(f"{name_raw} {crd}學分（修習中）")
+                elif "健康促進" in remark and ("通識" in c_type or c_type == "通"):
+                    health_other.append(f"{name_raw} {crd}學分（修習中）")
 
     sems_seen = []
     if html_sd:
@@ -214,7 +218,10 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                     seen.add(f"{sem}_{code}")
                     categorize_credit(data["done"], c_type, int(crd_str), remark, code, prefixes,
                                       data["other_courses"], name)
-                    if "運動專項訓練" in name: train_done += int(crd_str)
+                    if "運動專項訓練" in name:
+                        train_done += int(crd_str); train_courses.append(f"{name} {crd_str}學分（{sem}）")
+                    elif "健康促進" in remark and ("通識" in c_type or c_type == "通"):
+                        health_other.append(f"{name} {crd_str}學分（{sem}）")
 
     # 目前學期：以日期推算；若成績單已出現更晚的學期，則以其下一學期為準（降轉、延修也適用）
     if current_sem is None:
@@ -266,6 +273,7 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
                         "credits": ge["total"], "must_have": ge.get("must_have", [])}
     data["athlete"] = {"enabled": is_athlete, "detected": detected, "manual": athlete is not None,
                        "required": ATHLETE_GE_CREDITS, "train_done": train_done, "train_curr": train_curr,
+                       "train_courses": train_courses, "health_other": health_other,
                        "pe_exempt_credits": exempt_credits if is_athlete else 0,
                        "pe_exempt_courses": sorted({n for n, _ in pe_exempt.values()}) if is_athlete else []}
     data["summary"] = {
@@ -303,6 +311,30 @@ PROGRESS = []
 def progress(msg):
     print(msg)
     PROGRESS.append(msg)
+
+
+def login_page_text(html, limit=160):
+    """登入頁可見文字（供原因不明時寫進日誌，方便對照學校實際訊息）。"""
+    text = BeautifulSoup(html or "", "lxml").get_text(" ", strip=True)
+    return " ".join(text.split())[:limit]
+
+
+async def wait_login_result(page, timeout=8.0, step=0.5):
+    """點下登入後，等到網址離開 Login.aspx，或頁面出現可辨識的錯誤訊息才回傳；
+    回傳 (登入成功與否, 失敗原因, 最後一次頁面 HTML)。學校回應有快有慢，固定 sleep 會在訊息出現前就判斷。"""
+    waited, html, kind = 0.0, "", "unknown"
+    while waited <= timeout:
+        if "Login.aspx" not in page.url:
+            return True, "", html
+        try:
+            html = await page.get_content()
+        except Exception:
+            html = ""
+        kind = classify_login_failure(html)
+        if kind != "unknown":
+            return False, kind, html
+        await asyncio.sleep(step); waited += step
+    return False, "unknown", html
 
 
 def classify_login_failure(html):
@@ -392,11 +424,10 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
             await cap_input.send_keys(captcha_text)
 
             await (await page.select('html > body > form > div:nth-of-type(3) > div > font > input:nth-of-type(3)')).click()
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
 
-            if "Login.aspx" not in page.url: login_success = True; break
-
-            kind = classify_login_failure(await page.get_content())
+            ok, kind, last_html = await wait_login_result(page)
+            if ok: login_success = True; break
             if kind == "credential":
                 progress("❌ [LOG] 學校回報帳號或密碼錯誤，已停止重試（避免帳號被鎖）")
                 raise LoginError("學校回報帳號或密碼錯誤，請確認後再試（為避免帳號被鎖，不會自動重試）")
@@ -405,6 +436,7 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
             else:
                 unknown_fails += 1
                 progress(f"⚠️ [LOG] 登入沒成功（原因不明，第 {unknown_fails}/{MAX_UNKNOWN_FAILURES} 次），重試中…")
+                progress(f"   頁面文字：{login_page_text(last_html)}")
                 if unknown_fails >= MAX_UNKNOWN_FAILURES:
                     raise LoginError("連續登入失敗且原因不明，可能是帳號或密碼錯誤，已停止重試")
             await page.reload()

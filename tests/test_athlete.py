@@ -72,3 +72,13 @@ def test_other_ge_credits_still_count_toward_total_credits():
     d = run(base)
     assert d["futu"]["通識_未分類"] == 0
     assert sum(v for k, v in d["done"].items() if k.startswith("通識_")) == 10   # 超修仍列入畢業學分
+
+
+def test_course_lists_explain_the_training_count():
+    """課名不是「運動專項訓練」的運動與健康促進課程不計入 8 學分，但要列出來讓使用者看得出差在哪。"""
+    r = rows(train_credits=(2, 2, 2))
+    r.append(P("", "", "", "", "114-2", "HP9", "羽球", 2, "9-通識", "88", period=""))
+    d = run(r)
+    a = d["athlete"]
+    assert a["train_done"] == 6 and len(a["train_courses"]) == 3
+    assert d["futu"]["通識_未分類"] == 2
