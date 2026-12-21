@@ -1,0 +1,12 @@
+# 只列「執行工具」所需的套件（與發行版 EXE 打包時安裝的一致）。
+# 訓練驗證碼模型、舊版 PyQt5 介面等請用 requirements.txt。
+nodriver
+ddddocr==1.5.6
+numpy==1.26.4
+fastapi
+uvicorn
+pydantic
+beautifulsoup4
+lxml
+requests
+pypdf
