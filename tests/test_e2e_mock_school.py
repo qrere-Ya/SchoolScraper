@@ -67,6 +67,8 @@ def test_full_flow_against_mock_school():
     assert d["系選"] == 12
     assert result["curr"]["系必"] == 2
     assert result["step1"]["dep"] == "通過"
+    assert result["student_class"] == "資訊科技與管理學系四年乙班"
+    assert result["rules_meta"]["dept_code"] == "280" and result["rules_meta"]["cohort"] == 112
     # 歷年成績（SD0101）：不及格的課出現在清單，且標示尚未重修及格
     assert result["history_source"] == "SD0101"
     assert [d["name"] for d in result["failed_detail"]] == ["經濟學", "統計學"] or {d["name"] for d in result["failed_detail"]} == {"經濟學", "統計學"}

@@ -99,10 +99,10 @@ def build_pages(cohort):
     return sd, sc
 
 
-def build_demo(cohort, rules_meta_override=None):
-    """直接跑完整分析流程，回傳與 /api/audit 相同格式的結果。"""
+def build_demo(cohort, dept=None, rules_meta_override=None):
+    """直接跑完整分析流程，回傳與 /api/audit 相同格式的結果。dept＝學系代碼（預設資管系）。"""
     from src.core.scraper import analyze_html
-    rules, meta = rules_mod.resolve_rules(cohort, allow_network=False)
+    rules, meta = rules_mod.resolve_rules(cohort, allow_network=False, dept=dept)
     sd, sc = build_pages(cohort)
     current = (cohort + 3, 1)
     result = analyze_html(sd, sc, rules=rules, current_sem=current, rules_meta=rules_meta_override or meta)

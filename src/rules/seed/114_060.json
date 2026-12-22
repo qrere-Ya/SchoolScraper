@@ -1,0 +1,27 @@
+{
+  "year": 114,
+  "dept_code": "060",
+  "dept": "法律學系",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/474/060_A_114_20260714.pdf",
+  "verified": true,
+  "verified_method": "pypdf+sum-check",
+  "graduation_total": 128,
+  "req": {
+    "校必": 18,
+    "院必": 0,
+    "系必": 56,
+    "系選": 20,
+    "選修": 44
+  },
+  "school_required_includes_ge": false,
+  "ge": {
+    "total": 10
+  },
+  "evidence": [
+    "(2)校訂必修：18學分,興趣自選最低：10學分",
+    "(3)院訂必修：0學分",
+    "(4)系訂必修：56學分",
+    "(5)學籍分組必修：0學分",
+    "(6)選修學分數：44學分"
+  ]
+}

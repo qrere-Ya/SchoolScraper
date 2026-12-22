@@ -1,0 +1,28 @@
+{
+  "year": 113,
+  "dept_code": "141",
+  "dept": "媒體傳達設計學系動畫影像設計組",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/474/141_A_113_20240604.pdf",
+  "verified": true,
+  "verified_method": "pypdf+sum-check",
+  "graduation_total": 128,
+  "req": {
+    "校必": 18,
+    "院必": 14,
+    "系必": 44,
+    "系選": 26,
+    "選修": 42
+  },
+  "school_required_includes_ge": false,
+  "ge": {
+    "total": 10
+  },
+  "evidence": [
+    "(2)校訂必修：18學分,興趣自選最低：10學分",
+    "(3)院訂必修：14學分",
+    "(4)系訂必修：30學分",
+    "(5)學籍分組必修：14學分",
+    "(6)選修學分數：42學分"
+  ],
+  "group_required": 14
+}

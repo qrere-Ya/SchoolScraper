@@ -30,9 +30,11 @@ def _tr(cells, rowspan_first=None):
 def sd_html(rows):
     """rows：每列的 <tr>…</tr> 字串（已依真實排法：類別欄跨列合併，只有第一列有類別儲存格）。"""
     body = "".join(rows)
-    thr = ('<table id="ContentPlaceHolder1_ContentPlaceHolder1_GridView3"><tr><th>a</th></tr>'
+    head = '<div>A28042 資訊科技與管理學系四年乙班 A112280127 測試生 學習計畫適用學年度:112 《成績與課程計畫對照》</div>'
+    thr = ('<table id="ContentPlaceHolder1_ContentPlaceHolder1_GridView3">'
+           '<tr><th>系門檻</th><th>體適能門檻</th><th>中文門檻</th><th>英檢門檻</th></tr>'
            '<tr><td>通過</td><td>通過</td><td>通過</td><td>通過</td></tr></table>')
-    return (f'<html><body>{NAV}{thr}<table id="ContentPlaceHolder1_ContentPlaceHolder1_GridView1">'
+    return (f'<html><body>{NAV}{head}{thr}<table id="ContentPlaceHolder1_ContentPlaceHolder1_GridView1">'
             f'<tr><th>表頭</th></tr>{body}</table></body></html>')
 
 

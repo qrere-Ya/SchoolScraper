@@ -7,6 +7,7 @@ from bs4 import BeautifulSoup
 from src.core import rules as rules_mod
 from src.core.browser_finder import find_browser
 from src.core import runlog
+from src.core import depts
 
 # 學校「修課規劃表」的計畫選別欄（例如「3-院必」）。校必／院必／系必的已修學分以這欄為準，
 # 而不是每門課當時登記的選別，兩者不一致時（改制、抵免、跨系認列）才不會歸錯類。
@@ -35,7 +36,7 @@ def categorize_credit(summary_dict, c_type, crd, remark, course_code, dept_prefi
                       others=None, name=""):
     if "校必" in c_type or c_type == "校": summary_dict["校必"] += crd
     elif "院必" in c_type or c_type == "院": summary_dict["院必"] += crd
-    elif "系必" in c_type or "必修" in c_type or c_type == "必": summary_dict["系必"] += crd
+    elif "系必" in c_type or "組必" in c_type or "必修" in c_type or c_type == "必": summary_dict["系必"] += crd
     elif "通識" in c_type or c_type == "通":
         for d in GE_DOMAINS:
             if d in remark:
@@ -184,6 +185,25 @@ def evaluate(futu_credits, has_missing, remain, last, capacity):
 # 不受領域限制」。經學校回覆（使用者本人，運動績優生）：通識只需修運動專項訓練 8 學分，體育興趣選項不需修。
 ATHLETE_KEYWORDS = ("運動專項訓練", "運動代表隊")
 ATHLETE_GE_CREDITS = 8
+
+
+class NeedDept(RuntimeError):
+    """認不出是哪個學系（或是音樂、媒傳這種要自己選組別的系），必須由使用者在畫面選擇。"""
+
+
+def parse_student_header(html):
+    """讀 SD0103 抬頭：「A28042 資訊科技與管理學系四年乙班 A112280042 葉君緯 學習計畫適用學年度:112」。
+    只取班級、適用學年度與學系代碼；姓名、學號不往下傳。讀不到的欄位回傳 None／空字串。"""
+    text = BeautifulSoup(html or "", "lxml").get_text(" ", strip=True)
+    out = {"class_label": "", "plan_year": None, "dept_code": None}
+    m = re.search(r"學習計畫適用學年度\s*[:：]\s*(\d{3})", text)
+    if m:
+        out["plan_year"] = int(m.group(1))
+    m = re.search(r"([\u4e00-\u9fff]{2,16}(?:學系|學程)[\u4e00-\u9fff]{0,10}?班)", text)
+    if m:
+        out["class_label"] = m.group(1)
+        out["dept_code"] = depts.code_from_name(m.group(1))
+    return out
 
 
 def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None, athlete=None, html_hist=None):
@@ -389,7 +409,18 @@ def analyze_html(html_sd, html_sc, rules=None, current_sem=None, rules_meta=None
         "remaining_sems": [rules_mod.sem_str(s) for s in remain],
         "evaluation": evaluation,
     }
+    hdr = parse_student_header(html_sd)
+    data["student_class"] = hdr["class_label"]
+    dept_note = ""
+    if "進修" in hdr["class_label"]:
+        dept_note = "這是進修部班級，本工具只支援日間學士班，計算結果不可採信。"
+    elif rules.get("rules_missing"):
+        dept_note = ""
+    elif rules.get("dept_code", depts.DEFAULT_DEPT) != depts.DEFAULT_DEPT:
+        dept_note = (f"「系選」是依課碼前兩碼（{'、'.join(prefixes)}）判斷，尚未用本系的真實資料驗證；"
+                     "若與學校頁面不符，請以學校為準。")
     data["rules_meta"] = dict(rules_meta or {}, cohort=cohort, dept=rules.get("dept", ""),
+                              dept_code=rules.get("dept_code", depts.DEFAULT_DEPT), dept_note=dept_note,
                               school_required_includes_ge=bool(rules.get("school_required_includes_ge")),
                               school_required_note=school_required_note)
     return data
@@ -465,16 +496,22 @@ class BrowserNotFound(RuntimeError):
     """本機沒有可用的 Chromium 系瀏覽器。"""
 
 
-async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False, athlete=None):
+async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refresh_rules=False, athlete=None, dept=None):
     import nodriver as uc   # 延後匯入：只有真的要登入校務系統時才需要，單元測試不必安裝
     import ddddocr
     PROGRESS.clear()
     progress(f"🚀 [LOG] 開始檢核: {student_id} (Headless: {is_headless})")
 
-    # 規則：先確定適用學年度（手動選擇 > 學號推算 > 預設），再載入該屆規則
+    # 規則：適用學年度與學系，優先順序＝手動選擇 > 學號推算；登入後還會用 SD0103 抬頭的「學習計畫適用學年度」校正
     year = cohort or rules_mod.cohort_from_student_id(student_id)
-    rules, rules_meta = rules_mod.resolve_rules(year, refresh=refresh_rules)
-    print(f"📘 [LOG] 適用 {rules['year']} 學年度規則（來源: {rules_meta['source']}）{rules_meta['warning']}")
+    id_dept = depts.dept_from_student_id(student_id)
+    dept_code = depts.normalize(dept) or id_dept
+    grp = depts.group_choices(student_id)
+    if not dept_code and grp:
+        names = "、".join(depts.name_of(c).replace(grp[0], "") for c in grp[1])
+        raise NeedDept(f"{grp[0]}分組別開課（{names}），請在畫面「學系」欄選擇你的組別後再檢核")
+    rules, rules_meta = rules_mod.resolve_rules(year, refresh=refresh_rules, dept=dept_code)
+    print(f"📘 [LOG] 適用 {rules['year']} 學年度「{rules.get('dept','')}」規則（來源: {rules_meta['source']}）{rules_meta['warning']}")
 
     # 以 src/ 為基準定位 ocr_model（修正原本多出一層 src/src 的路徑錯誤）
     src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -597,6 +634,17 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
                     progress("⚠️ [LOG] 歷年成績頁(SD0101)讀不到課程列，歷年不及格清單可能不完整")
         except Exception as e:
             progress(f"⚠️ [LOG] 無法讀取歷年成績(SD0101)：{type(e).__name__}，歷年不及格清單僅依計畫表")
+
+        # 用 SD0103 抬頭校正規則（轉學、降轉者的「學習計畫適用學年度」不一定等於學號的入學年度）
+        hdr = parse_student_header(html_sd0103)
+        final_dept = depts.normalize(dept) or hdr["dept_code"] or id_dept
+        if not final_dept:
+            browser.stop()
+            raise NeedDept("無法判斷你是哪個學系，請在畫面「學系」欄選擇後再檢核")
+        want_year = cohort or hdr["plan_year"] or year
+        if (want_year, final_dept) != (rules["year"], rules.get("dept_code")):
+            progress(f"🔁 [LOG] 依成績頁抬頭改用 {want_year} 學年度「{depts.name_of(final_dept)}」規則")
+            rules, rules_meta = rules_mod.resolve_rules(want_year, refresh=refresh_rules, dept=final_dept)
 
         print("✅ [LOG] 資料擷取完畢！進行學分運算...")
         browser.stop()

@@ -1,0 +1,27 @@
+{
+  "year": 113,
+  "dept_code": "120",
+  "dept": "建築設計學系",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/474/120_A_113_20250609.pdf",
+  "verified": true,
+  "verified_method": "pypdf+sum-check",
+  "graduation_total": 150,
+  "req": {
+    "校必": 18,
+    "院必": 14,
+    "系必": 78,
+    "系選": 26,
+    "選修": 30
+  },
+  "school_required_includes_ge": false,
+  "ge": {
+    "total": 10
+  },
+  "evidence": [
+    "(2)校訂必修：18學分,興趣自選最低：10學分",
+    "(3)院訂必修：14學分",
+    "(4)系訂必修：78學分",
+    "(5)學籍分組必修：0學分",
+    "(6)選修學分數：30學分"
+  ]
+}

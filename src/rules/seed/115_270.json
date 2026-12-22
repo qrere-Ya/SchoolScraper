@@ -1,0 +1,27 @@
+{
+  "year": 115,
+  "dept_code": "270",
+  "dept": "應用外語學系",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/474/270_A_115_20260714.pdf",
+  "verified": true,
+  "verified_method": "pypdf+sum-check",
+  "graduation_total": 128,
+  "req": {
+    "校必": 18,
+    "院必": 11,
+    "系必": 50,
+    "系選": 27,
+    "選修": 39
+  },
+  "school_required_includes_ge": false,
+  "ge": {
+    "total": 10
+  },
+  "evidence": [
+    "(2)校訂必修：18學分,興趣自選最低：10學分",
+    "(3)院訂必修：11學分",
+    "(4)系訂必修：50學分",
+    "(5)學籍分組必修：0學分",
+    "(6)選修學分數：39學分"
+  ]
+}

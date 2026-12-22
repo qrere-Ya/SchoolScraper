@@ -21,8 +21,9 @@ for _stream in (sys.stdout, sys.stderr):
     except Exception:  # 沒有主控台（stream 為 None）或不支援 reconfigure
         pass
 
-from src.core.scraper import run_audit, BrowserNotFound, LoginError, PROGRESS
+from src.core.scraper import run_audit, BrowserNotFound, LoginError, NeedDept, PROGRESS
 from src.core import browser_finder
+from src.core import depts
 from src.core import rules as rules_mod
 from src.core.demo_data import build_demo
 
@@ -31,6 +32,7 @@ class AuditRequest(BaseModel):
     password: str
     is_eng: bool
     is_headless: bool
+    dept: Optional[str] = None            # 學系代碼（例如 280）；空白則由學號／成績頁抬頭判斷
     cohort: Optional[int] = None          # 適用學年度（降轉、轉學可手動指定）；空白則由學號推算
     refresh_rules: bool = False           # 強制重新抓取修課計畫表
     athlete: Optional[bool] = None        # 運動績優生（體保生）：None＝自動偵測、True／False＝手動指定
@@ -50,7 +52,7 @@ app = FastAPI(lifespan=lifespan)
 async def audit_endpoint(req: AuditRequest):
     try:
         result = await run_audit(req.student_id, req.password, req.is_eng, req.is_headless,
-                                 cohort=req.cohort, refresh_rules=req.refresh_rules, athlete=req.athlete)
+                                 cohort=req.cohort, refresh_rules=req.refresh_rules, athlete=req.athlete, dept=req.dept)
         if result is None:
             raise HTTPException(status_code=401, detail="登入失敗，請檢查學號與密碼")
         return result
@@ -60,6 +62,8 @@ async def audit_endpoint(req: AuditRequest):
         raise HTTPException(status_code=401, detail=str(e))
     except BrowserNotFound as e:
         raise HTTPException(status_code=412, detail=str(e))
+    except NeedDept as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
         import traceback
         traceback.print_exc()   # 完整錯誤印在黑色主控台視窗，方便回報
@@ -85,18 +89,22 @@ async def browser_install_endpoint():
 @app.get("/api/cohorts")
 def cohorts_endpoint(student_id: str = ""):
     """可選學年度（自動涵蓋到最新一屆）與依學號推算的預設值。"""
+    grp = depts.group_choices(student_id)
     return {"years": rules_mod.available_years(),
-            "guess": rules_mod.cohort_from_student_id(student_id)}
+            "guess": rules_mod.cohort_from_student_id(student_id),
+            "depts": depts.all_depts(),
+            "dept_guess": depts.dept_from_student_id(student_id),
+            "dept_group": ({"name": grp[0], "codes": grp[1]} if grp else None)}
 
 @app.get("/api/rules/{year}")
-def rules_endpoint(year: int, refresh: bool = False):
-    """查看某屆規則與來源；refresh=true 會重新連線抓取課程計畫表。"""
-    rules, meta = rules_mod.resolve_rules(year, refresh=refresh)
+def rules_endpoint(year: int, refresh: bool = False, dept: Optional[str] = None):
+    """查看某屆、某學系規則與來源；refresh=true 會重新連線抓取課程計畫表。"""
+    rules, meta = rules_mod.resolve_rules(year, refresh=refresh, dept=dept)
     return {"rules": rules, "meta": meta}
 
 @app.get("/api/demo")
 def demo_endpoint(cohort: int = 112):
-    """示範模式：用虛構學生資料跑完整分析，不需登入校務系統。"""
+    """示範模式：用虛構學生資料（資管系課碼）跑完整分析，不需登入校務系統。"""
     return build_demo(cohort)
 
 # 修正靜態檔案掛載路徑，指向 src/www

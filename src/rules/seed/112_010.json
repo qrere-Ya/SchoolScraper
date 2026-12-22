@@ -1,0 +1,27 @@
+{
+  "year": 112,
+  "dept_code": "010",
+  "dept": "家庭研究與兒童發展學系",
+  "source_url": "https://regcurr.usc.edu.tw/var/file/59/1059/img/474/010_A_112_20241217.pdf",
+  "verified": true,
+  "verified_method": "pypdf+sum-check",
+  "graduation_total": 128,
+  "req": {
+    "校必": 18,
+    "院必": 0,
+    "系必": 60,
+    "系選": 25,
+    "選修": 40
+  },
+  "school_required_includes_ge": false,
+  "ge": {
+    "total": 10
+  },
+  "evidence": [
+    "(2)校訂必修：18學分,興趣自選最低：10學分",
+    "(3)院訂必修：0學分",
+    "(4)系訂必修：60學分",
+    "(5)學籍分組必修：0學分",
+    "(6)選修學分數：40學分"
+  ]
+}

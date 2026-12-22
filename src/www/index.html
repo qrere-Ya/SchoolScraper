@@ -216,6 +216,13 @@
                 降轉生、轉學生請改選實際適用的入學學年度。
             </div>
             <div class="form-row">
+                <label>學系:</label>
+                <select id="dept"><option value="">依學號／成績頁自動判斷</option></select>
+            </div>
+            <div id="dept-hint" style="font-size: 12px; color: #6B7280; margin: -4px 0 10px 0; line-height: 1.5;">
+                轉系、轉學請改選實際適用的學系。目前支援日間學士班各學系。
+            </div>
+            <div class="form-row">
                 <label>系統主題:</label>
                 <select id="theme" onchange="changeTheme()">
                     <option value="theme-default">系統預設 (Fusion)</option>
@@ -274,6 +281,7 @@
         logMsg("🚀 啟動檢核任務，發送請求至本機伺服器...");
 
         const cohortVal = document.getElementById("cohort").value;
+        const deptVal = document.getElementById("dept").value;
         let progNext = 0;
         const poll = setInterval(async () => {
             try {
@@ -292,6 +300,7 @@
                     is_eng: document.getElementById("chk-eng").checked,
                     is_headless: document.getElementById("chk-headless").checked,
                     cohort: cohortVal ? parseInt(cohortVal) : null,
+                    dept: deptVal || null,
                     refresh_rules: document.getElementById("chk-refresh").checked,
                     athlete: document.getElementById("athlete").value === "" ? null : document.getElementById("athlete").value === "1"
                 })
@@ -351,7 +360,26 @@
             sel.innerHTML = '<option value="">依學號自動判斷' + (j.guess ? `（${j.guess}）` : '') + '</option>' +
                 j.years.map(y => `<option value="${y}">${y} 學年度入學</option>`).join("");
             sel.value = keep;
+            loadDepts(j);
         } catch (e) { /* 離線時保留預設選項 */ }
+    }
+
+    function loadDepts(j) {
+        const sel = document.getElementById("dept"), hint = document.getElementById("dept-hint");
+        const keep = sel.value, byCollege = {};
+        (j.depts || []).forEach(d => { (byCollege[d.college] = byCollege[d.college] || []).push(d); });
+        const guessName = (j.depts || []).filter(d => d.code === j.dept_guess).map(d => d.name)[0];
+        sel.innerHTML = '<option value="">依學號／成績頁自動判斷' + (guessName ? `（${guessName}）` : '') + '</option>' +
+            Object.keys(byCollege).map(c => `<optgroup label="${c}">` +
+                byCollege[c].map(d => `<option value="${d.code}">${d.name}</option>`).join("") + '</optgroup>').join("");
+        sel.value = keep;
+        if (j.dept_group) {
+            hint.innerHTML = `⚠️ <b>${j.dept_group.name}依組別開課，請在上方「學系」選擇你的組別。</b>`;
+            hint.style.color = "#B45309";
+        } else {
+            hint.innerHTML = "轉系、轉學請改選實際適用的學系。目前支援日間學士班各學系。";
+            hint.style.color = "#6B7280";
+        }
     }
 
     async function startDemo() {
@@ -370,11 +398,14 @@
         if (!meta) { box.style.display = "none"; return; }
         const srcText = {live: "剛從學校課程計畫表抓取", cache: "本機快取（先前抓取）", seed: "內建規則",
                          nearest: "借用相近學年規則", manual: "手動覆蓋規則", default: "內建預設"}[meta.source] || meta.source;
-        const ok = meta.verified && !meta.warning;
+        const ok = meta.verified && !meta.warning && !meta.dept_note;
         box.style.display = "block";
         box.style.borderColor = ok ? "#86EFAC" : "#FCD34D";
-        box.innerHTML = `📘 <b>${meta.cohort} 學年度入學</b>・${meta.dept || ""}・規則來源：${srcText}` +
+        box.innerHTML = `📘 <b>${meta.cohort} 學年度入學</b>・${meta.dept_name || meta.dept || ""}` +
+            (meta.student_class ? `（${meta.student_class}）` : "") + `・規則來源：${srcText}` +
+            (meta.verified ? "・已核對" : "・<b>未核對</b>") +
             (meta.demo ? "・<b>示範資料</b>" : "") +
+            (meta.dept_note ? `<br>ℹ️ ${meta.dept_note}` : "") +
             (meta.warning ? `<br>⚠️ ${meta.warning}` : "") +
             (meta.school_required_note ? `<br>ℹ️ ${meta.school_required_note}` : "") +
             (meta.source_url ? `<br><a href="${meta.source_url}" target="_blank">官方修課計畫表 PDF</a>` : "");
@@ -386,7 +417,7 @@
         [['done', '.lbl-done'], ['curr', '.lbl-curr'], ['futu', '.lbl-futu']].forEach(([k, sel]) => {
             document.querySelectorAll(sel).forEach(el => { if (L[k]) el.innerText = L[k]; });
         });
-        renderRulesBanner(data.rules_meta);
+        renderRulesBanner(data.rules_meta ? Object.assign({}, data.rules_meta, {student_class: data.student_class}) : null);
         const gn = data.ge_notes;
         if (gn) {
             const must = (gn.must_have || []).length ? `，且畢業前須修畢「${gn.must_have.join('、')}領域課程」1 門` : "";
