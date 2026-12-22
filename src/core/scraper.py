@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 
 from src.core import rules as rules_mod
 from src.core.browser_finder import find_browser
+from src.core import runlog
 
 # 學校「修課規劃表」的計畫選別欄（例如「3-院必」）。校必／院必／系必的已修學分以這欄為準，
 # 而不是每門課當時登記的選別，兩者不一致時（改制、抵免、跨系認列）才不會歸錯類。
@@ -403,6 +404,7 @@ class LoginError(RuntimeError):
 
 
 # 登入重試：驗證碼辨識不是 100%，錯了就重新辨識；但帳密錯誤絕不重試（避免帳號被鎖）
+BROWSER_START_TIMEOUT = 90   # 秒；超過就回報，不讓畫面無限轉圈
 MAX_LOGIN_ATTEMPTS = 30      # 驗證碼錯誤時最多重試幾次（防止無限迴圈）
 MAX_UNKNOWN_FAILURES = 5     # 認不出失敗原因時最多重試幾次（可能是帳密錯，保守處理）
 
@@ -487,16 +489,23 @@ async def run_audit(student_id, password, is_eng, is_headless, cohort=None, refr
     print(f"🌐 [LOG] 使用瀏覽器: {found[0]} ({found[1]})")
 
     b_args = ['--lang=en-US'] if is_eng else ['--lang=zh-TW', '--accept-lang=zh-TW,zh']
-    browser = await uc.start(
-        headless=is_headless,
-        browser_executable_path=found[1],
-        browser_args=[
-            '--window-size=1920,1080',
-            '--disable-gpu',
-            '--no-sandbox',
-            '--disable-dev-shm-usage'
-        ] + b_args
-    )
+    if runlog.is_admin():
+        progress("⚠️ [LOG] 偵測到以「系統管理員」身分執行，Chrome 自動化可能啟動失敗或卡住；請關閉後改用一般方式（直接雙擊）開啟")
+    try:
+        browser = await asyncio.wait_for(uc.start(
+            headless=is_headless,
+            browser_executable_path=found[1],
+            browser_args=[
+                '--window-size=1920,1080',
+                '--disable-gpu',
+                '--no-sandbox',
+                '--disable-dev-shm-usage'
+            ] + b_args
+        ), timeout=BROWSER_START_TIMEOUT)
+    except asyncio.TimeoutError:
+        raise RuntimeError(
+            f"{BROWSER_START_TIMEOUT} 秒內無法啟動瀏覽器。請關閉所有 Chrome 視窗後重試，"
+            "並確認不是用「系統管理員」身分執行；仍失敗時請取消勾選「後臺運行」再試。")
 
     try:
         page = await browser.get(SCHOOL_BASE_URL + '/STU1/Login.aspx')

@@ -25,3 +25,4 @@ Thumbs.db
 
 # 規則快取（執行時自動產生）
 src/rules/cache/
+SchoolScraper.log

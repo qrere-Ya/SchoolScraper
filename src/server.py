@@ -109,4 +109,14 @@ static_dir = os.path.join(base_dir, "www")
 app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=16888)
+    import traceback
+    from src.core import runlog
+    _log = runlog.setup_log()
+    if _log:
+        print(f"📝 [LOG] 日誌檔: {_log}")
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=16888)
+    except (Exception, SystemExit):
+        traceback.print_exc()
+        runlog.pause_if_frozen()
+        raise
